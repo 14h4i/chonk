@@ -23,3 +23,4 @@
 - Build debug: `swift build`
 - Run tests: `swift test`
 - Package `.app` bundle: `./scripts/build-app.sh release`
+- Package the release `.dmg`: `./scripts/build-dmg.sh`

@@ -167,7 +167,19 @@ public struct CleanScanner: Sendable {
             results.append(trashCandidate)
         }
 
-        return results.sorted { $0.sizeBytes > $1.sizeBytes }
+        return Self.withoutRepeats(results).sorted { $0.sizeBytes > $1.sizeBytes }
+    }
+
+    /// `~/Library/Caches` and `~/Library/Logs` are listed folder by folder, so a folder that also has its own
+    /// named row would show up twice, and clearing one checkbox would leave the other selected. The named row stays.
+    static func withoutRepeats(_ candidates: [CleanupCandidate]) -> [CleanupCandidate] {
+        // Case can differ between the name on disk and the one listed here, e.g. "yarn" and "Yarn".
+        let named = candidates.filter { $0.category != .userEssentials }.map { $0.path.lowercased() }
+        return candidates.filter { candidate in
+            guard candidate.category == .userEssentials else { return true }
+            let path = candidate.path.lowercased()
+            return !named.contains { $0 == path || $0.hasPrefix(path + "/") }
+        }
     }
 
     /// Scans large personal/VM/model directories shown under 'Manage Separately' (never counted in cleanup total).

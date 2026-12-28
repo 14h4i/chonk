@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - run: ./scripts/build-app.sh release
+      - run: ./scripts/build-dmg.sh
       - name: Check both architectures and the signature
         run: |
           lipo dist/Chonk.app/Contents/MacOS/Chonk -verify_arch arm64 x86_64

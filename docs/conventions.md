@@ -17,6 +17,9 @@ swift test
 
 # Package dist/Chonk.app
 ./scripts/build-app.sh release
+
+# Package the app and dist/Chonk-<version>.dmg for a GitHub release
+./scripts/build-dmg.sh
 ```
 
 A `release` build contains both architectures and needs the full Xcode app, not only the Command Line Tools. A `debug` build targets the current Mac only.

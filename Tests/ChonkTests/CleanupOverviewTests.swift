@@ -55,6 +55,22 @@ struct CleanupOverviewTests {
         #expect([cache("/a", 3), cache("/a", 3), cache("/a/b", 1)].map(\.deletionEntry).withoutOverlaps().totalBytes == 3)
     }
 
+    @Test("Lists a cache once when it also has its own named row")
+    func namedCacheReplacesFolderRow() {
+        let rows = CleanScanner.withoutRepeats([
+            cache("/c/org.swift.swiftpm", 9), cache("/c/org.swift.swiftpm", 9, .developerTools),
+            cache("/c/yarn", 8), cache("/c/Yarn", 8, .developerTools),
+            cache("/c/com.spotify.client", 7), cache("/c/com.spotify.client/Data", 6, .communicationAndDesign),
+            cache("/logs/DiagnosticReports", 5), cache("/logs/DiagnosticReports", 5, .systemData),
+            cache("/c/Yarn-extra", 4), cache("/c/other", 3)
+        ])
+        #expect(rows.map(\.path) == [
+            "/c/org.swift.swiftpm", "/c/Yarn", "/c/com.spotify.client/Data", "/logs/DiagnosticReports",
+            "/c/Yarn-extra", "/c/other"
+        ])
+        #expect(rows.prefix(4).allSatisfy { $0.category != .userEssentials })
+    }
+
     @Test("Leaving a group out keeps its selection and hands shared paths to the groups that stay")
     func excludedGroupKeepsSelection() {
         let clean = [cache("/c/one", 10), cache("/c/two", 20, selected: false), cache("/shared", 4)]

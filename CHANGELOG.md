@@ -2,6 +2,16 @@
 
 Changes that people using Chonk will notice. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.2] - 2026-12-28
+
+### Changed
+
+- Chonk now comes as a disk image: open it and drag the app to Applications.
+
+### Fixed
+
+- Some caches, such as SwiftPM, Yarn and CocoaPods, were listed twice in Caches, so a cache you unchecked could still be cleaned through its other row.
+
 ## [0.9.1] - 2026-12-28
 
 ### Fixed
