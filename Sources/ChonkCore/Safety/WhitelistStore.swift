@@ -86,29 +86,26 @@ public struct WhitelistStore: Sendable {
 
     /// True when `path` matches a rule or lies inside something a rule protects.
     public static func isWhitelisted(path: String, rules: [String], homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path) -> Bool {
-        let candidate = comparable(expandTilde(path, homeDirectory: homeDirectory))
-        return rules.contains { rawRule in
-            let rule = comparable(expandTilde(rawRule, homeDirectory: homeDirectory))
-            guard !rule.isEmpty else { return false }
-            if rule.contains("*") { return wildcardMatcher(rule)(candidate) }
-            return candidate == rule || candidate.hasPrefix(rule + "/")
+        let candidates = locations(ofItem: expandTilde(path, homeDirectory: homeDirectory))
+        return rules.flatMap { locations(ofRule: $0, homeDirectory: homeDirectory) }.contains { rule in
+            if rule.contains("*") { return candidates.contains(where: wildcardMatcher(rule)) }
+            return candidates.contains { $0 == rule || $0.hasPrefix(rule + "/") }
         }
     }
 
     /// True when removing the folder at `path` would also remove something a rule protects.
     static func containsWhitelisted(path: String, rules: [String], homeDirectory: String) -> Bool {
         let expanded = expandTilde(path, homeDirectory: homeDirectory)
-        let folder = comparable(expanded) + "/"
+        let folders = locations(ofItem: expanded).map { $0 + "/" }
         var matchers: [(String) -> Bool] = []
-        for rawRule in rules {
-            let rule = comparable(expandTilde(rawRule, homeDirectory: homeDirectory))
+        for rule in rules.flatMap({ locations(ofRule: $0, homeDirectory: homeDirectory) }) {
             guard let star = rule.firstIndex(of: "*") else {
-                if rule.hasPrefix(folder) { return true }
+                if folders.contains(where: rule.hasPrefix) { return true }
                 continue
             }
             // Skips rules that can only match somewhere else, so most folders need no listing
             let fixed = rule[..<star]
-            if fixed.hasPrefix(folder) || folder.hasPrefix(fixed) { matchers.append(wildcardMatcher(rule)) }
+            if folders.contains(where: { fixed.hasPrefix($0) || $0.hasPrefix(fixed) }) { matchers.append(wildcardMatcher(rule)) }
         }
 
         var info = stat()
@@ -116,9 +113,48 @@ public struct WhitelistStore: Sendable {
         // Only the names on disk tell whether a wildcard matches. A folder that can't be listed counts as protected.
         guard let names = try? FileManager.default.subpathsOfDirectory(atPath: expanded) else { return true }
         return names.contains { name in
-            let item = folder + comparable(name)
-            return matchers.contains { $0(item) }
+            let name = comparable(name)
+            return folders.contains { folder in matchers.contains { $0(folder + name) } }
         }
+    }
+
+    // MARK: - Links
+
+    /// The item as written and with links in its parent folders followed. A link itself is not followed,
+    /// because removing it leaves what it points to.
+    private static func locations(ofItem path: String) -> Set<String> {
+        [comparable(path), comparable(followingParentLinks(path))]
+    }
+
+    /// Everything a rule stands for: the path as written, a link it names, and what that link points to.
+    private static func locations(ofRule rawRule: String, homeDirectory: String) -> Set<String> {
+        let rule = expandTilde(rawRule, homeDirectory: homeDirectory)
+        guard rule.hasPrefix("/") else { return rule.isEmpty ? [] : [comparable(rule)] }
+        if let star = rule.firstIndex(of: "*"), let slash = rule[..<star].lastIndex(of: "/") {
+            return [comparable(rule), comparable(followingLinks(String(rule[..<slash])) + rule[slash...])]
+        }
+        return [comparable(rule), comparable(followingParentLinks(rule)), comparable(followingLinks(rule))]
+    }
+
+    private static func followingParentLinks(_ path: String) -> String {
+        let name = (path as NSString).lastPathComponent, parent = (path as NSString).deletingLastPathComponent
+        guard path.hasPrefix("/"), path != "/" else { return path }
+        return followingLinks(parent) + "/" + name
+    }
+
+    /// Follows every link in an absolute path. Parts that don't exist yet are kept as written.
+    private static func followingLinks(_ path: String) -> String {
+        var existing = path, rest = ""
+        while existing.count > 1 {
+            if let real = realpath(existing, nil) {
+                defer { free(real) }
+                let resolved = String(cString: real)
+                return (resolved == "/" ? "" : resolved) + rest
+            }
+            rest = "/" + (existing as NSString).lastPathComponent + rest
+            existing = (existing as NSString).deletingLastPathComponent
+        }
+        return rest
     }
 
     private static func parse(_ content: String) -> [String] {

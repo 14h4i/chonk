@@ -2,6 +2,12 @@
 
 Changes that people using Chonk will notice. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.4] - 2026-12-28
+
+### Fixed
+
+- A protected path had no effect when it, or the folder being cleaned, was reached through a symbolic link.
+
 ## [0.9.3] - 2026-12-28
 
 ### Fixed

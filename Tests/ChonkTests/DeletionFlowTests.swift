@@ -84,6 +84,44 @@ struct DeletionFlowTests {
         #expect(!box.exists(items[1].path))
     }
 
+    /// `real/App/keep` is the protected folder and `link` points to `real`.
+    @Test("Protection works through links", arguments: [
+        ("link/App/keep", "real/App"), ("link/App/keep", "real/App/keep"), ("link/App", "real/App/keep"),
+        ("real/App/keep", "link/App"), ("real/App/keep", "link/App/keep"),
+        ("link/*/keep", "real/App"), ("link/App/k*", "real/App/keep"), ("real/*/keep", "link/App"),
+        ("link", "real/App"), ("link", "link"), ("link/App/not-there-yet", "real/App")
+    ])
+    func protectsThroughLinks(rule: String, target: String) throws {
+        let box = try Sandbox()
+        let fm = FileManager.default, file = box.root.appendingPathComponent("real/App/keep/file").path
+        try fm.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try Data(count: 10).write(to: URL(fileURLWithPath: file))
+        try fm.createSymbolicLink(atPath: box.root.appendingPathComponent("link").path, withDestinationPath: "real")
+        try box.whitelist.saveEntries(["\(box.root.path)/\(rule)"])
+
+        let path = box.root.appendingPathComponent(target).path
+        let result = try box.executor().execute(
+            operation: "test", items: [DeletionRequestItem(path: path, expectedSizeBytes: 10)], mode: .permanent, dryRun: false
+        )
+        #expect(result.failures.map(\.kind) == [.whitelisted])
+        #expect(box.exists(path) && box.exists(file))
+    }
+
+    @Test("A link to a protected folder can go, because the folder stays")
+    func removesLinkToProtectedFolder() throws {
+        let box = try Sandbox()
+        let real = box.root.appendingPathComponent("real").path, link = box.root.appendingPathComponent("App/link").path
+        for folder in ["real", "App"] {
+            try FileManager.default.createDirectory(at: box.root.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: real)
+        try box.whitelist.saveEntries([real])
+        let result = try box.executor().execute(
+            operation: "test", items: [DeletionRequestItem(path: link, expectedSizeBytes: 1)], mode: .permanent, dryRun: false
+        )
+        #expect(result.failures.isEmpty && !box.exists(link) && box.exists(real))
+    }
+
     @Test("With a wildcard rule, a folder that can't be checked is kept")
     func keepsUnreadableFolderUnderWildcard() throws {
         let box = try Sandbox()
