@@ -25,6 +25,10 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
 cp "$BIN_PATH" "$MACOS_DIR/Chonk"
 chmod +x "$MACOS_DIR/Chonk"
+if [[ "$CONFIG" == "release" ]]; then
+    # Debug entries hold the full paths of the Mac that built the app
+    /usr/bin/strip -S "$MACOS_DIR/Chonk"
+fi
 cp "$ROOT_DIR/Resources/Info.plist" "$CONTENTS_DIR/Info.plist"
 
 # AppIcon.icns is drawn from Resources/AppIcon.svg; see docs/conventions.md to change it

@@ -17,7 +17,7 @@ App viết bằng Swift, không dùng WebView hay thư viện bên thứ ba. Gia
 
 ## Cài đặt
 
-Chonk cần **macOS 14 trở lên**, chạy trên chip Apple và Intel. Bản Intel mới chỉ được thử qua Rosetta.
+Chonk cần **macOS 14 trở lên**, chạy trên chip Apple và Intel. Test tự động đã pass trên máy Intel, nhưng chưa có ai dùng app lâu dài trên đó.
 
 1. Tải file zip mới nhất ở [Releases](../../releases), giải nén và chuyển `Chonk.app` vào Applications.
 2. Mở app. Lần đầu macOS sẽ chặn vì bản beta chưa được Apple notarize.

@@ -17,7 +17,7 @@ It is a native app written in Swift, with no web views and no third-party packag
 
 ## Install
 
-Chonk needs **macOS 14 or later**, on Apple silicon or Intel. The Intel version has only been tested through Rosetta so far.
+Chonk needs **macOS 14 or later**, on Apple silicon or Intel. The automated tests pass on an Intel Mac, but nobody has used the app on one for long yet.
 
 1. Download the latest zip from [Releases](../../releases), unzip it and move `Chonk.app` to Applications.
 2. Open it. macOS blocks it the first time, because the beta isn't notarized by Apple.
