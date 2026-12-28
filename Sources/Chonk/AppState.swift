@@ -14,8 +14,14 @@ public struct SparklinePoint: Identifiable, Sendable {
 public final class AppState {
     // Navigation & Global Preferences
     public var selectedSection: AppSection = .overview
-    public var dryRunMode: Bool = false
-    public var cleanDeletionMode: DeletionMode = .moveToTrash
+    public var dryRunMode = UserDefaults.standard.bool(forKey: "dryRunMode") {
+        didSet { UserDefaults.standard.set(dryRunMode, forKey: "dryRunMode") }
+    }
+    /// Falls back to Trash when nothing valid is saved.
+    public var cleanDeletionMode = UserDefaults.standard.string(forKey: "cleanDeletionMode")
+        .flatMap(DeletionMode.init(rawValue:)) ?? .moveToTrash {
+        didSet { UserDefaults.standard.set(cleanDeletionMode.rawValue, forKey: "cleanDeletionMode") }
+    }
     /// CPU and memory next to the menu bar icon. Off by default, because menu bar space is scarce.
     public var showMenuBarNumbers = UserDefaults.standard.bool(forKey: "showMenuBarNumbers") {
         didSet { UserDefaults.standard.set(showMenuBarNumbers, forKey: "showMenuBarNumbers") }
