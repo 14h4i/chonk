@@ -57,7 +57,7 @@ A cat's face in the menu bar opens a small panel with the main numbers.
 
 - Everything goes to **Trash** unless you choose otherwise. Space comes back when you empty Trash.
 - **Dry run** in Settings shows what a cleanup would do without changing any files.
-- Paths you add under **Settings → Protected** are never removed. If Chonk can't read that list, it stops and removes nothing.
+- Paths you add under **Settings → Protected** are never removed, and neither is a folder that holds one. If Chonk can't read that list, it stops and removes nothing.
 - Every file is checked again right before it is removed. If it changed or was replaced since the scan, Chonk skips it.
 - AI sessions active in the last 24 hours are never touched. Projects changed in the last 7 days, and personal data of apps you remove, start unselected.
 - Items that need an administrator are always asked about separately.

@@ -58,6 +58,64 @@ private final class Sandbox: @unchecked Sendable {
 
 @Suite("Deletion failures, administrator route and Trash")
 struct DeletionFlowTests {
+    @Test("A folder that holds a protected path is kept", arguments: ["App/keep", "App/keep/", "app/KEEP", "*/keep", "App/k*"])
+    func keepsFolderHoldingProtectedPath(rule: String) throws {
+        let box = try Sandbox()
+        for name in ["App/keep", "App-extra"] {
+            let folder = box.root.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(count: 10).write(to: folder.appendingPathComponent("file"))
+        }
+        try box.whitelist.saveEntries(["\(box.root.path)/\(rule)"])
+        let items = ["App", "App-extra"].map {
+            DeletionRequestItem(path: box.root.appendingPathComponent($0).path, expectedSizeBytes: 10)
+        }
+
+        // The administrator route must refuse it before asking for a password
+        for privilege in [DeletionPrivilege.administrator, .currentUser] {
+            let refused = try box.executor().execute(
+                operation: "test", items: [items[0]], mode: .permanent, dryRun: false, privilege: privilege
+            )
+            #expect(refused.failures.map(\.kind) == [.whitelisted] && refused.processedPaths.isEmpty)
+        }
+        let result = try box.executor().execute(operation: "test", items: items, mode: .permanent, dryRun: false)
+        #expect(result.failures.map(\.kind) == [.whitelisted])
+        #expect(box.exists(box.root.appendingPathComponent("App/keep/file").path))
+        #expect(!box.exists(items[1].path))
+    }
+
+    @Test("With a wildcard rule, a folder that can't be checked is kept")
+    func keepsUnreadableFolderUnderWildcard() throws {
+        let box = try Sandbox()
+        let folder = box.root.appendingPathComponent("App"), locked = folder.appendingPathComponent("locked")
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        chmod(locked.path, 0o000)
+        defer { chmod(locked.path, 0o755) }
+        try box.whitelist.saveEntries(["\(box.root.path)/*/keep"])
+        let result = try box.executor().execute(
+            operation: "test", items: [DeletionRequestItem(path: folder.path, expectedSizeBytes: 1)], mode: .permanent, dryRun: false
+        )
+        #expect(result.failures.map(\.kind) == [.whitelisted])
+        #expect(box.exists(locked.path))
+    }
+
+    @Test("Emptying the Trash keeps only what is protected inside it")
+    func emptyTrashKeepsProtectedItems() throws {
+        let box = try Sandbox()
+        for name in ["old", "folder/keep"] {
+            try FileManager.default.createDirectory(at: box.trash.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        try box.whitelist.saveEntries([box.trash.appendingPathComponent("folder/keep").path])
+        let result = try box.executor().execute(
+            operation: "test",
+            items: [DeletionRequestItem(path: box.trash.path, expectedSizeBytes: 1, modeOverride: .permanent)],
+            mode: .permanent, dryRun: false
+        )
+        #expect(result.failures.map(\.kind) == [.whitelisted])
+        #expect(box.exists(box.trash.appendingPathComponent("folder/keep").path))
+        #expect(!box.exists(box.trash.appendingPathComponent("old").path))
+    }
+
     @Test("Items the user cannot move are reported as needing an administrator and stay in place")
     func reportsAdministratorNeed() throws {
         let box = try Sandbox()

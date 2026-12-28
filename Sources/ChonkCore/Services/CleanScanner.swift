@@ -220,7 +220,9 @@ public struct CleanScanner: Sendable {
             if items.isEmpty { return nil }
         }
 
-        let whitelisted = WhitelistStore.isWhitelisted(path: path, rules: whitelist)
+        let protection = WhitelistStore.protectionReason(
+            for: path, rules: whitelist, includingContents: !contentsOnlyCheck
+        )
         let measured = DiskMeasurement.measurePath(path, maxVisitedItems: 25_000)
         guard measured.sizeBytes > 4096 else { return nil }
         let needsAdministrator = DeletionAccess.requiresAdministrator(path)
@@ -234,8 +236,8 @@ public struct CleanScanner: Sendable {
             itemCount: measured.itemCount,
             lastModified: measured.latestModified,
             riskTier: riskTier,
-            isSelected: defaultSelected && !whitelisted && !needsAdministrator,
-            skipReason: whitelisted ? "Protected by Whitelist" : nil,
+            isSelected: defaultSelected && protection == nil && !needsAdministrator,
+            skipReason: protection,
             requiresAdministrator: needsAdministrator
         )
     }
@@ -259,7 +261,7 @@ public struct CleanScanner: Sendable {
                 continue
             }
             let fullPath = "\(directory)/\(name)"
-            let whitelisted = WhitelistStore.isWhitelisted(path: fullPath, rules: whitelist)
+            let protection = WhitelistStore.protectionReason(for: fullPath, rules: whitelist)
             let summary = DiskMeasurement.measurePath(fullPath, maxVisitedItems: 12_000)
             guard summary.sizeBytes >= 64 * 1024 else { continue }
             let needsAdministrator = DeletionAccess.requiresAdministrator(fullPath)
@@ -274,8 +276,8 @@ public struct CleanScanner: Sendable {
                     itemCount: summary.itemCount,
                     lastModified: summary.latestModified,
                     riskTier: riskTier,
-                    isSelected: defaultSelected && !whitelisted && !needsAdministrator,
-                    skipReason: whitelisted ? "Protected by Whitelist" : nil,
+                    isSelected: defaultSelected && protection == nil && !needsAdministrator,
+                    skipReason: protection,
                     requiresAdministrator: needsAdministrator
                 )
             )
@@ -315,7 +317,7 @@ public struct CleanScanner: Sendable {
                     continue
                 }
 
-                let whitelisted = WhitelistStore.isWhitelisted(path: fullPath, rules: whitelist)
+                let protection = WhitelistStore.protectionReason(for: fullPath, rules: whitelist)
                 orphans.append(
                     CleanupCandidate(
                         category: .orphanedLeftovers,
@@ -327,7 +329,7 @@ public struct CleanScanner: Sendable {
                         lastModified: summary.latestModified,
                         riskTier: .reviewRecommended,
                         isSelected: false, // Review-before-delete for leftovers
-                        skipReason: whitelisted ? "Protected by Whitelist" : nil,
+                        skipReason: protection,
                         requiresAdministrator: DeletionAccess.requiresAdministrator(fullPath)
                     )
                 )

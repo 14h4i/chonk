@@ -57,7 +57,7 @@ Mặt mèo trên menu bar mở một bảng nhỏ với các số liệu chính.
 
 - Mọi thứ chuyển vào **Trash**, trừ khi bạn chọn khác. Dung lượng trở lại sau khi dọn Trash.
 - **Dry run** trong Settings cho xem trước mà không thay đổi file nào.
-- Đường dẫn trong **Settings → Protected** không bao giờ bị xóa. Nếu không đọc được danh sách này, Chonk dừng và không xóa gì.
+- Đường dẫn trong **Settings → Protected** không bao giờ bị xóa, thư mục chứa chúng cũng vậy. Nếu không đọc được danh sách này, Chonk dừng và không xóa gì.
 - Mỗi file được kiểm tra lại ngay trước khi xóa. Nếu file đã đổi hoặc bị thay thế từ lúc quét, Chonk bỏ qua.
 - Phiên AI hoạt động trong 24 giờ gần nhất không bao giờ bị động tới. Dự án thay đổi trong 7 ngày gần nhất và dữ liệu cá nhân của app được gỡ mặc định không được chọn.
 - Mục cần quyền quản trị viên luôn được hỏi riêng.

@@ -35,7 +35,7 @@ public struct AICareScanner: Sendable {
             guard FileManager.default.fileExists(atPath: path) else { continue }
             let summary = DiskMeasurement.measurePath(path, maxVisitedItems: 15_000)
             guard summary.sizeBytes > 16 * 1024 else { continue }
-            let whitelisted = WhitelistStore.isWhitelisted(path: path, rules: whitelist)
+            let isProtected = WhitelistStore.protectionReason(for: path, rules: whitelist) != nil
             items.append(
                 AICareItem(
                     toolName: tool,
@@ -46,7 +46,7 @@ public struct AICareScanner: Sendable {
                     lastModified: summary.latestModified,
                     riskTier: .safeRegenerable,
                     restoreNote: "Rebuilt automatically; chat history, memories, plans & models untouched.",
-                    isSelected: !whitelisted
+                    isSelected: !isProtected
                 )
             )
         }
@@ -64,7 +64,7 @@ public struct AICareScanner: Sendable {
                 .sorted { ($0.2.latestModified ?? .distantPast) > ($1.2.latestModified ?? .distantPast) }
 
             for (verName, verPath, summary) in measuredVersions.dropFirst() where summary.sizeBytes > 0 {
-                let whitelisted = WhitelistStore.isWhitelisted(path: verPath, rules: whitelist)
+                let isProtected = WhitelistStore.protectionReason(for: verPath, rules: whitelist) != nil
                 items.append(
                     AICareItem(
                         toolName: "Cursor Agent",
@@ -75,7 +75,7 @@ public struct AICareScanner: Sendable {
                         lastModified: summary.latestModified,
                         riskTier: .safeRegenerable,
                         restoreNote: "Newest cursor-agent release is preserved.",
-                        isSelected: !whitelisted
+                        isSelected: !isProtected
                     )
                 )
             }

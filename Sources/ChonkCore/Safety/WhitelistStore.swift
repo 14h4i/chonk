@@ -69,20 +69,56 @@ public struct WhitelistStore: Sendable {
         try (header + body).write(to: fileURL, atomically: true, encoding: .utf8)
     }
 
-    public static func isWhitelisted(path: String, rules: [String], homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path) -> Bool {
-        let candidate = expandTilde(path, homeDirectory: homeDirectory)
-        for rawRule in rules {
-            let rule = expandTilde(rawRule, homeDirectory: homeDirectory)
-            guard !rule.isEmpty else { continue }
-            if rule.contains("*") {
-                if wildcardMatch(text: candidate, pattern: rule) {
-                    return true
-                }
-            } else if candidate == rule || candidate.hasPrefix(rule + "/") {
-                return true
-            }
+    /// Why `path` must not be removed, or nil when no rule stands in the way.
+    /// Pass `includingContents: false` for the Trash, whose contents are checked one by one instead.
+    public static func protectionReason(
+        for path: String,
+        rules: [String],
+        includingContents: Bool = true,
+        homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path
+    ) -> String? {
+        if isWhitelisted(path: path, rules: rules, homeDirectory: homeDirectory) { return "Protected by whitelist" }
+        if includingContents, containsWhitelisted(path: path, rules: rules, homeDirectory: homeDirectory) {
+            return "Contains a protected path"
         }
-        return false
+        return nil
+    }
+
+    /// True when `path` matches a rule or lies inside something a rule protects.
+    public static func isWhitelisted(path: String, rules: [String], homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path) -> Bool {
+        let candidate = comparable(expandTilde(path, homeDirectory: homeDirectory))
+        return rules.contains { rawRule in
+            let rule = comparable(expandTilde(rawRule, homeDirectory: homeDirectory))
+            guard !rule.isEmpty else { return false }
+            if rule.contains("*") { return wildcardMatcher(rule)(candidate) }
+            return candidate == rule || candidate.hasPrefix(rule + "/")
+        }
+    }
+
+    /// True when removing the folder at `path` would also remove something a rule protects.
+    static func containsWhitelisted(path: String, rules: [String], homeDirectory: String) -> Bool {
+        let expanded = expandTilde(path, homeDirectory: homeDirectory)
+        let folder = comparable(expanded) + "/"
+        var matchers: [(String) -> Bool] = []
+        for rawRule in rules {
+            let rule = comparable(expandTilde(rawRule, homeDirectory: homeDirectory))
+            guard let star = rule.firstIndex(of: "*") else {
+                if rule.hasPrefix(folder) { return true }
+                continue
+            }
+            // Skips rules that can only match somewhere else, so most folders need no listing
+            let fixed = rule[..<star]
+            if fixed.hasPrefix(folder) || folder.hasPrefix(fixed) { matchers.append(wildcardMatcher(rule)) }
+        }
+
+        var info = stat()
+        guard !matchers.isEmpty, lstat(expanded, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return false }
+        // Only the names on disk tell whether a wildcard matches. A folder that can't be listed counts as protected.
+        guard let names = try? FileManager.default.subpathsOfDirectory(atPath: expanded) else { return true }
+        return names.contains { name in
+            let item = folder + comparable(name)
+            return matchers.contains { $0(item) }
+        }
     }
 
     private static func parse(_ content: String) -> [String] {
@@ -95,18 +131,24 @@ public struct WhitelistStore: Sendable {
     private static func expandTilde(_ input: String, homeDirectory: String) -> String {
         if input == "~" { return homeDirectory }
         if input.hasPrefix("~/") {
-            return homeDirectory + String(input.dropFirst(1))
+            return (homeDirectory + String(input.dropFirst(1)) as NSString).standardizingPath
         }
         return (input as NSString).standardizingPath
     }
 
-    private static func wildcardMatch(text: String, pattern: String) -> Bool {
+    /// macOS usually ignores case and how accents are encoded, so rules do too.
+    private static func comparable(_ path: String) -> String {
+        path.precomposedStringWithCanonicalMapping.lowercased()
+    }
+
+    /// Matches what the pattern names and everything inside it.
+    private static func wildcardMatcher(_ pattern: String) -> (String) -> Bool {
         let escaped = NSRegularExpression.escapedPattern(for: pattern)
             .replacingOccurrences(of: "\\*", with: ".*")
-        guard let regex = try? NSRegularExpression(pattern: "^\(escaped)$") else {
-            return false
+        // A rule that can't be understood protects everything instead of nothing
+        guard let regex = try? NSRegularExpression(pattern: "\\A\(escaped)(/.*)?\\z", options: .dotMatchesLineSeparators) else {
+            return { _ in true }
         }
-        let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        return regex.firstMatch(in: text, range: range) != nil
+        return { regex.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil }
     }
 }

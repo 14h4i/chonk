@@ -2,6 +2,13 @@
 
 Changes that people using Chonk will notice. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.3] - 2026-12-28
+
+### Fixed
+
+- Protected paths could still be removed when you cleaned a folder that holds them. Chonk now keeps that folder and says why.
+- A protected path had no effect if you typed it with a slash at the end or with different capitals. A path with `*` now also protects everything inside what it matches.
+
 ## [0.9.2] - 2026-12-28
 
 ### Changed

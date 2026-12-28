@@ -9,7 +9,7 @@
 ## Safety Invariants (must always hold)
 
 1. **Never delete outside `FileDeletionExecutor`** (except `SlimService` cleaning up its own temporary folder).
-2. **Fail-closed whitelist**: if `~/.config/chonk/whitelist` exists on disk but can't be read, every deletion must stop immediately with `WhitelistError.unreadableWhitelistFile`. The same applies to `~/.config/elom/whitelist`, from the app's earlier name, while the new file doesn't exist yet.
+2. **Fail-closed whitelist**: if `~/.config/chonk/whitelist` exists on disk but can't be read, every deletion must stop immediately with `WhitelistError.unreadableWhitelistFile`. The same applies to `~/.config/elom/whitelist`, from the app's earlier name, while the new file doesn't exist yet. A folder that holds a protected path must not be deleted either.
 3. **File identity check (`dev` + `ino` through `lstat`)**: always take a `FileIdentitySnapshot` and verify it again at the moment of deletion. Never traverse symlinks below a scanned folder.
 4. **Protect user and AI data**:
    - Never touch AI coding agent sessions active in the last 24 hours.

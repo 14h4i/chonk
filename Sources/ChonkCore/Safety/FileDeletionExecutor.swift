@@ -183,8 +183,10 @@ public struct FileDeletionExecutor: Sendable {
         let path = (item.path as NSString).standardizingPath
         let mode = item.modeOverride ?? batchMode
 
-        if WhitelistStore.isWhitelisted(path: path, rules: whitelistRules) {
-            outcome.fail(item, path: path, (.whitelisted, "Protected by whitelist"))
+        if let reason = WhitelistStore.protectionReason(
+            for: path, rules: whitelistRules, includingContents: path != trashDirectory
+        ) {
+            outcome.fail(item, path: path, (.whitelisted, reason))
             return nil
         }
         if case .refused(let reason) = PathSafetyValidator.validateForDeletion(path) {

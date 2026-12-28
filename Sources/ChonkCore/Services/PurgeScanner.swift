@@ -59,7 +59,7 @@ public struct PurgeScanner: Sendable {
 
         DispatchQueue.concurrentPerform(iterations: immutableDiscovered.count) { idx in
             let entry = immutableDiscovered[idx]
-            if WhitelistStore.isWhitelisted(path: entry.artifactPath, rules: whitelist) {
+            if WhitelistStore.protectionReason(for: entry.artifactPath, rules: whitelist) != nil {
                 return
             }
             // Protect directories containing nested .git repository or tracked files

@@ -138,7 +138,7 @@ struct SettingsView: View {
                         symbol: "lock",
                         trailingText: state.whitelistStore.fileURL.path.tildePath
                     ) {
-                        Text("Chonk never removes these paths. Use * to match many. If this list can’t be read, Chonk stops and removes nothing.")
+                        Text("Chonk never removes these paths or a folder that holds one. Use * to match many. If this list can’t be read, Chonk stops and removes nothing.")
                             .font(.system(size: 12))
                             .foregroundStyle(ChonkTheme.textSecondary)
 

@@ -28,6 +28,11 @@ struct ChonkCoreTests {
         #expect(WhitelistStore.isWhitelisted(path: "/Users/tester/Library/Caches/KeepMe/sub", rules: rules, homeDirectory: home))
         #expect(WhitelistStore.isWhitelisted(path: "/Volumes/ExternalSSD/Backups", rules: rules, homeDirectory: home))
         #expect(!WhitelistStore.isWhitelisted(path: "/Users/tester/Library/Caches/OtherApp", rules: rules, homeDirectory: home))
+        // A trailing slash, other capitals and the contents of a wildcard match are protected too
+        #expect(WhitelistStore.isWhitelisted(path: "/Users/tester/Library/Caches/App/x", rules: ["~/Library/Caches/App/"], homeDirectory: home))
+        #expect(WhitelistStore.isWhitelisted(path: "/Users/tester/Library/Caches/App", rules: ["~/library/caches/app"], homeDirectory: home))
+        #expect(WhitelistStore.isWhitelisted(path: "/Volumes/ExternalSSD/Backups/2026", rules: rules, homeDirectory: home))
+        #expect(!WhitelistStore.isWhitelisted(path: "/Volumes/ExternalSSD/Backups-old", rules: rules, homeDirectory: home))
 
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("chonk-wl-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
