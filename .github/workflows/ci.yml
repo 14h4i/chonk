@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26]
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test
+
+  package:
+    name: Package the app
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./scripts/build-app.sh release
+      - name: Check both architectures and the signature
+        run: |
+          lipo dist/Chonk.app/Contents/MacOS/Chonk -verify_arch arm64 x86_64
+          codesign --verify --deep --strict dist/Chonk.app

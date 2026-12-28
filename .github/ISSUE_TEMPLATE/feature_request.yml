@@ -1,0 +1,16 @@
+name: Idea
+description: Suggest a feature or something new to clean
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe the problem first, then your idea.
+    validations:
+      required: true
+  - type: textarea
+    id: cleanup-target
+    attributes:
+      label: If it's something new to clean
+      description: Give the path, the app that makes it, and what happens when it's deleted. A link to the app's documentation helps.

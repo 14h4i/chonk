@@ -1,0 +1,57 @@
+name: Bug report
+description: Something doesn't work the way it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If Chonk removed, or could remove, something it shouldn't, please don't report it here. Use **Report a vulnerability** in the Security tab.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Say what you did, what you saw and what you expected.
+      placeholder: |
+        1. Opened Caches and clicked Scan
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: chonk-version
+    attributes:
+      label: Chonk version
+      description: Select Chonk.app in Finder and choose File > Get Info.
+      placeholder: 0.9.0
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      placeholder: "15.6"
+    validations:
+      required: true
+  - type: dropdown
+    id: chip
+    attributes:
+      label: Mac
+      options:
+        - Apple silicon
+        - Intel
+    validations:
+      required: true
+  - type: dropdown
+    id: full-disk-access
+    attributes:
+      label: Is Full Disk Access on for Chonk?
+      options:
+        - "Yes"
+        - "No"
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Screenshots or log
+      description: Add a screenshot, the cleanup report, or lines from ~/Library/Logs/chonk/operations.log. Remove personal paths first.

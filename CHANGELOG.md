@@ -1,0 +1,15 @@
+# Changelog
+
+Changes that people using Chonk will notice. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.9.0] - Unreleased
+
+First public beta.
+
+### Added
+
+- Overview that checks Caches, AI tools, Projects and Installers together and cleans them with one button.
+- Installed apps, Slim down, Disk map, Monitor, Maintenance and Tools.
+- Menu bar panel with the main numbers.
+- Dry run, protected paths, cleanup history, and Trash as the default.
+- Runs on Apple silicon and Intel. Slim down is off on Intel Macs.
