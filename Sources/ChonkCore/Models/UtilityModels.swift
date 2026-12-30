@@ -108,6 +108,9 @@ public struct UniversalSlimCandidate: Identifiable, Hashable, Sendable {
     }
 }
 
+/// Called before each step of a job, from the thread the job runs on. `current` starts at 1.
+public typealias ProgressHandler = @Sendable (_ current: Int, _ total: Int) -> Void
+
 public enum OptimizeTaskStatus: String, Sendable, Codable {
     case ready = "Ready"
     case completed = "Applied"

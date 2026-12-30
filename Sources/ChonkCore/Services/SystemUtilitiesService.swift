@@ -11,7 +11,13 @@ public final class SystemUtilitiesService {
     public private(set) var keepAwakeExpiresAt: Date?
     public private(set) var wifiLowLatencyEnabled: Bool = false
 
-    public init() {}
+    private let runAsAdministrator: @Sendable (String) -> ShellRunner.CommandOutput
+
+    public init(
+        runAsAdministrator: @escaping @Sendable (String) -> ShellRunner.CommandOutput = { ShellRunner.runWithAdminPrompt(shellCommand: $0) }
+    ) {
+        self.runAsAdministrator = runAsAdministrator
+    }
 
     // MARK: - Keep Screen On (IOPMAssertion)
 
@@ -82,9 +88,12 @@ public final class SystemUtilitiesService {
 
     // MARK: - Wi-Fi Low Latency (Temporary AWDL Pause, Restored on Off or Quit)
 
-    public func setWiFiLowLatency(_ enabled: Bool) -> (success: Bool, message: String) {
-        let stateArg = enabled ? "down" : "up"
-        let out = ShellRunner.runWithAdminPrompt(shellCommand: "/sbin/ifconfig awdl0 \(stateArg)")
+    /// Waits for the password dialog without blocking the interface. Chonk must not quit before this returns,
+    /// or AirDrop could stay paused with nothing left to restore it.
+    public func setWiFiLowLatency(_ enabled: Bool) async -> (success: Bool, message: String) {
+        let command = "/sbin/ifconfig awdl0 \(enabled ? "down" : "up")"
+        let run = runAsAdministrator
+        let out = await Task.detached(priority: .userInitiated) { run(command) }.value
         if out.exitCode == 0 {
             wifiLowLatencyEnabled = enabled
             return (
@@ -100,7 +109,7 @@ public final class SystemUtilitiesService {
     public func restoreSystemStateOnTermination() {
         releaseKeepAwakeAssertion()
         if wifiLowLatencyEnabled {
-            _ = ShellRunner.runWithAdminPrompt(shellCommand: "/sbin/ifconfig awdl0 up")
+            _ = runAsAdministrator("/sbin/ifconfig awdl0 up")
             wifiLowLatencyEnabled = false
         }
     }

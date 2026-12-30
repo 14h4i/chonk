@@ -29,11 +29,11 @@ private final class Sandbox: @unchecked Sendable {
         try? fm.removeItem(at: root)
     }
 
-    func executor(admin: @escaping FileDeletionExecutor.AdministratorRunner = { _ in
+    func executor(home: String = DockerDesktop.userHome, admin: @escaping FileDeletionExecutor.AdministratorRunner = { _ in
         Issue.record("Administrator prompt was not expected")
         return ShellRunner.CommandOutput(exitCode: 1, stdout: "", stderr: "")
     }) -> FileDeletionExecutor {
-        FileDeletionExecutor(whitelistStore: whitelist, logger: logger, trashDirectory: trash.path, runAsAdministrator: admin)
+        FileDeletionExecutor(whitelistStore: whitelist, logger: logger, trashDirectory: trash.path, home: home, runAsAdministrator: admin)
     }
 
     /// A folder the user cannot move, which fails the same way as one owned by root.
@@ -389,5 +389,118 @@ struct AISessionCleanupTests {
         #expect(allowed("\(project)/session.jsonl"))
         #expect(allowed("\(home)/.claude/projects/without-memory"))
         #expect(allowed("\(home)/.claude/debug"))
+    }
+}
+
+@Suite("Docker's data on disk")
+struct DockerDataTests {
+    @Test("Docker's data can't be removed as a file, wherever it is reached from")
+    func validatorProtectsDockerData() throws {
+        let box = try Sandbox()
+        let home = box.root.path, container = "\(home)/Library/Containers/com.docker.docker"
+        try FileManager.default.createDirectory(atPath: "\(container)/Data/vms/0/data", withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: "\(home)/link", withDestinationPath: "\(container)/Data")
+        func decision(_ path: String, allowed: Bool = false) -> PathSafetyDecision {
+            PathSafetyValidator.validateForDeletion(path, homeDirectory: home, allowingDockerData: allowed)
+        }
+        let data = [
+            container, "\(container)/Data", "\(container)/Data/vms", "\(container)/Data/vms/0", "\(container)/Data/vms/0/data/Docker.raw",
+            "\(container)/data/VMS/0/data/docker.RAW", "\(home)/link/vms", "\(home)/link/vms/0",
+            "/Volumes/Big/DockerDesktop/Docker.raw", "/Volumes/Big/Docker.qcow2"
+        ]
+        for path in data {
+            #expect(decision(path) != .allowed, "\(path)")
+            #expect(decision(path, allowed: true) == .allowed, "\(path)")
+            #expect(PathSafetyValidator.validateForAdministratorDeletion(path, homeDirectory: home) != .allowed, "\(path)")
+        }
+        let others = [
+            "\(container)/Data/log", "\(container)-extra", "\(home)/Library/Containers/com.example.app",
+            // Already thrown away by the user
+            "\(home)/.Trash/Docker.raw"
+        ]
+        for path in others { #expect(decision(path) == .allowed, "\(path)") }
+        // The permission covers Docker's data and nothing else
+        #expect(decision("\(home)/.ssh", allowed: true) != .allowed)
+    }
+
+    @Test("Only a request that says so can remove Docker's data, also when it is tried again")
+    func dockerDataNeedsPermission() throws {
+        let box = try Sandbox()
+        let file = box.root.appendingPathComponent("Docker.raw").path
+        try Data(count: 10).write(to: URL(fileURLWithPath: file))
+
+        let plain = DeletionRequestItem(path: file, expectedSizeBytes: 10)
+        for (item, mode) in [(plain, DeletionMode.moveToTrash), (plain.deletingPermanently(), .permanent)] {
+            let refused = try box.executor().execute(operation: "test", items: [item], mode: mode, dryRun: false)
+            #expect(refused.failures.map(\.kind) == [.refused] && box.exists(file))
+        }
+        let uninstall = DeletionRequestItem(path: file, expectedSizeBytes: 10, allowsDockerData: true).deletingPermanently()
+        let result = try box.executor().execute(operation: "test", items: [uninstall], mode: .moveToTrash, dryRun: false)
+        #expect(result.failures.isEmpty && !box.exists(file))
+    }
+
+    @Test("A folder that holds a moved disk image stays, whether Docker is running or not")
+    func movedDockerData() throws {
+        let box = try Sandbox()
+        let fm = FileManager.default, home = box.root.appendingPathComponent("home").path
+        let folder = box.root.appendingPathComponent("Big"), inner = folder.appendingPathComponent("VMs/DockerDesktop")
+        let image = inner.appendingPathComponent("Docker.raw")
+        try fm.createDirectory(at: inner, withIntermediateDirectories: true)
+        try Data(count: 10).write(to: image)
+        func kinds(_ url: URL, allowed: Bool = false, dryRun: Bool = true) throws -> [DeletionSkipKind] {
+            let item = DeletionRequestItem(path: url.path, expectedSizeBytes: 10, allowsDockerData: allowed)
+            return try box.executor(home: home).execute(operation: "test", items: [item], mode: .permanent, dryRun: dryRun)
+                .failures.map(\.kind)
+        }
+        // No Docker on this Mac, so nothing is searched.
+        #expect(try kinds(folder) == [])
+
+        // Docker was used here, isn't running, and its usual place is empty.
+        try fm.createDirectory(atPath: "\(home)/Library/Containers/com.docker.docker", withIntermediateDirectories: true)
+        for url in [folder, inner, image] { #expect(try kinds(url, dryRun: false) == [.refused], "\(url.path)") }
+        #expect(try kinds(folder, allowed: true) == [])
+        // Removing a link leaves what it points to.
+        let link = box.root.appendingPathComponent("link")
+        try fm.createSymbolicLink(at: link, withDestinationURL: folder)
+        #expect(try kinds(link) == [])
+        // What the user threw away can still be emptied.
+        let thrownAway = box.trash.appendingPathComponent("DockerDesktop")
+        try fm.copyItem(at: inner, to: thrownAway)
+        #expect(try kinds(box.trash, dryRun: false) == [] && !box.exists(thrownAway.path))
+
+        // Docker is running with the moved image.
+        try fm.removeItem(atPath: home)
+        let handle = try FileHandle(forReadingFrom: image)
+        for url in [folder, inner] { #expect(try kinds(url, dryRun: false) == [.refused], "\(url.path)") }
+        try handle.close()
+        #expect(box.exists(image.path))
+    }
+
+    @Test("Uninstalling Docker can offer the administrator route for its data")
+    func dockerDataAsAdministrator() {
+        let data = "\(DockerDesktop.userHome)/Library/Containers/com.docker.docker"
+        #expect(DeletionAccess.administratorRequirement(for: data).kind == .blockedBySystem)
+        #expect(DeletionAccess.administratorRequirement(for: data, allowingDockerData: true).kind == .needsAdministrator)
+    }
+
+    @Test("What is left of Docker after the app is gone is listed but can't be ticked")
+    func leftoverDockerData() throws {
+        let box = try Sandbox()
+        let old = Date().addingTimeInterval(-60 * 86_400)
+        for id in ["com.docker.docker", "com.example.removed"] {
+            let folder = box.root.appendingPathComponent("Library/Containers/\(id)/Data/vms")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appendingPathComponent("disk.img")
+            try Data(repeating: 1, count: 200_000).write(to: file)
+            var url = folder
+            for path in [file.path] + (0..<3).map({ _ in defer { url.deleteLastPathComponent() }; return url.path }) {
+                try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: path)
+            }
+        }
+        let found = CleanScanner(whitelistStore: box.whitelist)
+            .scanOrphanedLeftovers(home: box.root.path, installedBundleIDs: [], whitelist: [])
+        #expect(found.count == 2 && !found.contains(where: \.isSelected))
+        #expect(found.first { $0.title == "com.docker.docker" }?.skipReason == "Holds Docker data")
+        #expect(found.first { $0.title == "com.example.removed" }?.skipReason == nil)
     }
 }

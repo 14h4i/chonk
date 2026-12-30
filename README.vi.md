@@ -34,6 +34,7 @@ Nếu không muốn mở app chưa notarize, bạn có thể [tự build](#build
 - **AI tools**: cache, phiên bản cũ, phiên cũ và model của Claude Code, Codex, Cursor, OpenCode, Gemini CLI, Ollama, LM Studio và Hugging Face.
 - **Projects**: thư mục build như `node_modules`, `target`, `.build`, `dist` và `venv`. Mã nguồn của bạn được giữ nguyên.
 - **Installers**: ảnh đĩa, gói cài và file nén bộ cài có thể bạn không còn cần.
+- **Docker**: build cache, image không dùng và container đã dừng trong Docker Desktop. Volume chỉ để xem, vì có thể chứa database.
 
 **Apps**
 
@@ -55,11 +56,12 @@ Mặt mèo trên menu bar mở một bảng nhỏ với các số liệu chính.
 
 ## An toàn cho file của bạn
 
-- Mọi thứ chuyển vào **Trash**, trừ khi bạn chọn khác. Dung lượng trở lại sau khi dọn Trash.
+- Mọi thứ chuyển vào **Trash**, trừ khi bạn chọn khác. Dung lượng trở lại sau khi dọn Trash. Riêng Docker không có Trash, nên Chonk luôn hỏi trước khi xóa.
 - **Dry run** trong Settings cho xem trước mà không thay đổi file nào.
 - Đường dẫn trong **Settings → Protected** không bao giờ bị xóa, thư mục chứa chúng cũng vậy. Nếu không đọc được danh sách này, Chonk dừng và không xóa gì.
 - Mỗi file được kiểm tra lại ngay trước khi xóa. Nếu file đã đổi hoặc bị thay thế từ lúc quét, Chonk bỏ qua.
 - Phiên AI hoạt động trong 24 giờ gần nhất không bao giờ bị động tới. Dự án thay đổi trong 7 ngày gần nhất và dữ liệu cá nhân của app được gỡ mặc định không được chọn.
+- Dọn Docker không bao giờ xóa volume. Volume chỉ mất khi bạn gỡ Docker và chọn xóa cả dữ liệu của nó. Chonk chỉ làm việc với Docker Desktop trên máy này, không bao giờ với server ở xa.
 - Mục cần quyền quản trị viên luôn được hỏi riêng.
 - Mọi lần dọn được ghi trong **History** và `~/Library/Logs/chonk/operations.log`.
 
@@ -83,7 +85,7 @@ Thoát Chonk rồi chuyển `Chonk.app` vào Trash. Muốn xóa cả dữ liệu
 
 ## Câu hỏi thường gặp
 
-**Sao dung lượng trống không tăng?** Mục trong Trash vẫn chiếm chỗ. Dọn Trash thì dung lượng mới trở lại.
+**Sao dung lượng trống không tăng?** Mục trong Trash vẫn chiếm chỗ. Dọn Trash thì dung lượng mới trở lại. Sau khi dọn Docker, macOS có thể mất vài phút mới hiện dung lượng.
 
 **Sao dọn xong vẫn còn mục?** Chonk hiện báo cáo kèm lý do, ví dụ file bị khóa, thiếu quyền hoặc cần quản trị viên.
 

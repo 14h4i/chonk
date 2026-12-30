@@ -110,9 +110,15 @@ public enum MachOUniversalInspector {
 
 public struct SlimService: Sendable {
     public let logger: OperationLogger
+    private let whitelistStore: WhitelistStore
     private let isAppleSilicon: Bool
 
-    public init(logger: OperationLogger = OperationLogger(), isAppleSilicon: Bool = Self.runsOnAppleSilicon) {
+    public init(
+        whitelistStore: WhitelistStore = WhitelistStore(),
+        logger: OperationLogger = OperationLogger(),
+        isAppleSilicon: Bool = Self.runsOnAppleSilicon
+    ) {
+        self.whitelistStore = whitelistStore
         self.logger = logger
         self.isAppleSilicon = isAppleSilicon
     }
@@ -133,6 +139,7 @@ public struct SlimService: Sendable {
         let home = fm.homeDirectoryForCurrentUser.path
         let roots = ["/Applications", "\(home)/Applications"]
         let runningIDs = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        let whitelist = try? whitelistStore.loadEntries()
 
         var candidates: [UniversalSlimCandidate] = []
 
@@ -164,6 +171,8 @@ public struct SlimService: Sendable {
 
                 let appSummary = DiskMeasurement.measurePath(appPath, maxVisitedItems: 20_000)
                 let isRunning = runningIDs.contains(bid)
+                let protection = whitelist.map { WhitelistStore.protectionReason(for: appPath, rules: $0) }
+                    ?? "Your protected list can’t be read"
 
                 candidates.append(
                     UniversalSlimCandidate(
@@ -176,7 +185,7 @@ public struct SlimService: Sendable {
                         signingAuthority: "Developer ID / Local",
                         universalBinaryPaths: universalFiles,
                         isSelected: false,
-                        skipReason: isRunning ? "App is currently running — close before slimming" : nil
+                        skipReason: protection ?? (isRunning ? "App is currently running — close before slimming" : nil)
                     )
                 )
             }
@@ -192,6 +201,15 @@ public struct SlimService: Sendable {
         }
         if let skip = candidate.skipReason {
             return (false, 0, skip)
+        }
+        // Fail-closed if whitelist is unreadable
+        do {
+            let rules = try whitelistStore.loadEntries()
+            if let reason = WhitelistStore.protectionReason(for: candidate.bundlePath, rules: rules) {
+                return (false, 0, "\(candidate.appName) was left alone: \(reason)")
+            }
+        } catch {
+            return (false, 0, error.localizedDescription)
         }
         if dryRun {
             logger.record(
@@ -215,6 +233,7 @@ public struct SlimService: Sendable {
             try? fm.removeItem(at: stagingDir)
         }
 
+        let original = Self.identities(of: candidate)
         do {
             try fm.createDirectory(at: stagingDir, withIntermediateDirectories: true)
             // Preserve APFS clones & extended attributes with ditto
@@ -260,6 +279,11 @@ public struct SlimService: Sendable {
                 return (false, 0, "Slimmed copy did not pass Gatekeeper assessment; original app kept untouched.")
             }
 
+            // An update may have replaced the app since it was copied. The copy would bring the old version back.
+            guard Self.identities(of: candidate) == original else {
+                return (false, 0, "\(candidate.appName) changed in the meantime, so it was left alone.")
+            }
+
             // Move original to Trash, then move verified staged copy into place
             let originalURL = URL(fileURLWithPath: candidate.bundlePath)
             var trashedURL: NSURL?
@@ -289,6 +313,12 @@ public struct SlimService: Sendable {
         } catch {
             return (false, 0, error.localizedDescription)
         }
+    }
+
+    /// Changes when the app is replaced. Homebrew keeps the bundle's folder and replaces what is inside it.
+    static func identities(of candidate: UniversalSlimCandidate) -> [FileIdentitySnapshot?] {
+        ([candidate.bundlePath, "\(candidate.bundlePath)/Contents/Info.plist"] + candidate.universalBinaryPaths)
+            .map(FileIdentitySnapshot.capture(atPath:))
     }
 
     private static func collectUniversalMachOsInBundle(appPath: String) -> (intelBytes: UInt64, paths: [String]) {

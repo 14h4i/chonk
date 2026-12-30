@@ -19,6 +19,10 @@ public struct MainWindowView: View {
                 .overlay(alignment: .bottom) { banner }
         }
         .frame(minWidth: 980, minHeight: 650)
+        .onAppear { state.refreshDockerPresence() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            state.refreshDockerPresence()
+        }
         .sheet(isPresented: $state.showDoctorSheet) {
             DoctorSheetView(state: state)
         }
@@ -48,6 +52,7 @@ public struct MainWindowView: View {
         case .aiTools: AICareView(state: state)
         case .projects: PurgeView(state: state)
         case .installers: InstallersView(state: state)
+        case .docker: DockerView(state: state)
         case .installedApps: SoftwareView(state: state)
         case .slimDown: SlimUniversalView(state: state)
         case .diskMap: AnalyzeView(state: state)
@@ -82,7 +87,7 @@ public struct MainWindowView: View {
     }
 
     private func rows(_ sections: [AppSection]) -> some View {
-        ForEach(sections) { section in
+        ForEach(sections.filter { $0 != .docker || state.hasDocker }) { section in
             Label(section.rawValue, systemImage: section.symbolName)
                 .tag(section)
         }

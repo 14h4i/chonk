@@ -29,7 +29,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ChonkTests",
-            dependencies: ["ChonkCore"]
+            dependencies: ["ChonkCore", "Chonk"]
         )
     ]
 )

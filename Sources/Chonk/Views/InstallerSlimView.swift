@@ -44,7 +44,12 @@ struct SlimUniversalView: View {
             ScreenHeader(section: .slimDown) {
                 if !state.slimCandidates.isEmpty && !state.isScanningSlim {
                     SecondaryButton(title: "Scan again", icon: "arrow.clockwise") { state.runSlimScan() }
-                    PrimaryButton(title: state.dryRunMode ? "Preview \(size)" : "Slim \(size)", disabled: selectedBytes == 0) {
+                        .disabled(state.isDeleting)
+                    PrimaryButton(
+                        title: state.isDeleting ? state.cleanupTitle : (state.dryRunMode ? "Preview \(size)" : "Slim \(size)"),
+                        disabled: selectedBytes == 0,
+                        isBusy: state.isDeleting
+                    ) {
                         state.executeSelectedSlim()
                     }
                 }

@@ -104,89 +104,114 @@ struct SettingsView: View {
             ChonkSegments(title: "Settings", options: SettingsTab.allCases, selection: $tab, label: { $0.rawValue })
 
             ScrollView {
-                switch tab {
-                case .general:
-                    ChonkCard(title: "Cleaning", symbol: "shippingbox") {
-                        SettingToggle(
-                            title: "Dry run",
-                            detail: "Shows what each cleanup would do without changing any files.",
-                            isOn: $state.dryRunMode
-                        )
-                        Divider().overlay(ChonkTheme.border)
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("When cleaning")
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(ChonkTheme.textPrimary)
-                                Text("Trash keeps items until you empty it, so their space comes back later.")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(ChonkTheme.textSecondary)
-                            }
-                            Spacer()
-                            ChonkSegments(
-                                title: "When cleaning",
-                                options: DeletionMode.allCases,
-                                selection: $state.cleanDeletionMode,
-                                label: { $0 == .moveToTrash ? "Move to Trash" : "Delete right away" }
-                            )
-                        }
-                    }
-
-                case .whitelist:
-                    ChonkCard(
-                        title: "Never touch these",
-                        symbol: "lock",
-                        trailingText: state.whitelistStore.fileURL.path.tildePath
-                    ) {
-                        Text("Chonk never removes these paths or a folder that holds one. Use * to match many. If this list can’t be read, Chonk stops and removes nothing.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(ChonkTheme.textSecondary)
-
-                        HStack(spacing: 10) {
-                            TextField("Add a path, such as ~/Library/Caches/KeepThis", text: $newRulePath)
-                                .textFieldStyle(.plain)
-                                .font(.system(size: 12.5, design: .monospaced))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .cardSurface(radius: 7)
-
-                            PrimaryButton(
-                                title: "Add",
-                                disabled: newRulePath.trimmingCharacters(in: .whitespaces).isEmpty
-                            ) {
-                                state.addWhitelistRule(newRulePath)
-                                newRulePath = ""
-                            }
-                        }
-
-                        VStack(spacing: 6) {
-                            ForEach(state.whitelistRules, id: \.self) { rule in
-                                HStack {
-                                    Text(rule)
-                                        .font(.system(size: 12, design: .monospaced))
-                                        .foregroundStyle(ChonkTheme.textPrimary)
-                                    Spacer()
-                                    SecondaryButton(title: "Remove") {
-                                        state.removeWhitelistRule(rule)
-                                    }
-                                }
-                                .padding(.vertical, 4)
-                            }
-                        }
-                    }
-
-                case .menuBar:
-                    ChonkCard(title: "Menu bar", symbol: "menubar.rectangle") {
-                        SettingToggle(
-                            title: "Show CPU and memory",
-                            detail: "Adds both percentages next to the cat. This takes more room in the menu bar.",
-                            isOn: $state.showMenuBarNumbers
-                        )
-                    }
-                }
+                VStack(spacing: 14) { cards }
             }
         }
         .screenPadding()
+    }
+
+    @ViewBuilder
+    private var cards: some View {
+        switch tab {
+        case .general:
+            ChonkCard(title: "Cleaning", symbol: "shippingbox") {
+                SettingToggle(
+                    title: "Dry run",
+                    detail: "Shows what each cleanup would do without changing any files.",
+                    isOn: $state.dryRunMode
+                )
+                Divider().overlay(ChonkTheme.border)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("When cleaning")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(ChonkTheme.textPrimary)
+                        Text("Trash keeps items until you empty it, so their space comes back later.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(ChonkTheme.textSecondary)
+                    }
+                    Spacer()
+                    ChonkSegments(
+                        title: "When cleaning",
+                        options: DeletionMode.allCases,
+                        selection: $state.cleanDeletionMode,
+                        label: { $0 == .moveToTrash ? "Move to Trash" : "Delete right away" }
+                    )
+                }
+            }
+
+            ChonkCard(title: "Appearance", symbol: "circle.lefthalf.filled") {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Light or dark")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(ChonkTheme.textPrimary)
+                        Text("System follows the setting of your Mac.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(ChonkTheme.textSecondary)
+                    }
+                    Spacer()
+                    ChonkSegments(
+                        title: "Light or dark",
+                        options: AppAppearance.allCases,
+                        selection: $state.appearance,
+                        label: { $0.rawValue }
+                    )
+                }
+            }
+
+        case .whitelist:
+            ChonkCard(
+                title: "Never touch these",
+                symbol: "lock",
+                trailingText: state.whitelistStore.fileURL.path.tildePath
+            ) {
+                Text("Chonk never removes these paths or a folder that holds one. Use * to match many. If this list can’t be read, Chonk stops and removes nothing.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(ChonkTheme.textSecondary)
+
+                HStack(spacing: 10) {
+                    TextField("Add a path, such as ~/Library/Caches/KeepThis", text: $newRulePath)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12.5, design: .monospaced))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .cardSurface(radius: 7)
+
+                    PrimaryButton(
+                        title: "Add",
+                        disabled: newRulePath.trimmingCharacters(in: .whitespaces).isEmpty
+                    ) {
+                        state.addWhitelistRule(newRulePath)
+                        newRulePath = ""
+                    }
+                }
+
+                VStack(spacing: 6) {
+                    ForEach(state.whitelistRules, id: \.self) { rule in
+                        HStack {
+                            Text(rule)
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundStyle(ChonkTheme.textPrimary)
+                            Spacer()
+                            SecondaryButton(title: "Remove") {
+                                state.removeWhitelistRule(rule)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+
+        case .menuBar:
+            ChonkCard(title: "Menu bar", symbol: "menubar.rectangle") {
+                SettingToggle(
+                    title: "Show CPU and memory",
+                    detail: "Adds both percentages next to the cat. This takes more room in the menu bar.",
+                    isOn: $state.showMenuBarNumbers
+                )
+            }
+        }
     }
 }
 

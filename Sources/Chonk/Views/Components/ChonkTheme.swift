@@ -43,3 +43,33 @@ public enum ChonkTheme {
         }
     }
 }
+
+/// Light, dark, or whatever the Mac uses.
+enum AppAppearance: String, CaseIterable, Identifiable {
+    case system = "System"
+    case light = "Light"
+    case dark = "Dark"
+
+    var id: String { rawValue }
+
+    private static let key = "appearance"
+
+    /// Follows the Mac when nothing valid is saved.
+    static var saved: AppAppearance {
+        UserDefaults.standard.string(forKey: key).flatMap(AppAppearance.init(rawValue:)) ?? .system
+    }
+
+    @MainActor func saveAndApply() {
+        UserDefaults.standard.set(rawValue, forKey: Self.key)
+        apply()
+    }
+
+    /// Set on the whole app, so sheets, alerts and the menu bar panel change together with the window.
+    @MainActor func apply() {
+        switch self {
+        case .system: NSApplication.shared.appearance = nil
+        case .light: NSApplication.shared.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
+        }
+    }
+}

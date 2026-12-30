@@ -186,10 +186,10 @@ struct StatusDashboardView: View {
                 Spacer()
                 SecondaryButton(
                     title: "Low latency",
-                    isActive: state.utilities.wifiLowLatencyEnabled
+                    isActive: state.utilities.wifiLowLatencyEnabled,
+                    isBusy: state.isChangingWiFi
                 ) {
-                    let res = state.utilities.setWiFiLowLatency(!state.utilities.wifiLowLatencyEnabled)
-                    state.postBanner(res.message)
+                    state.toggleWiFiLowLatency()
                 }
                 .fixedSize()
                 .help("Pauses AirDrop to make Wi-Fi more responsive")

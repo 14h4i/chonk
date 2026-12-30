@@ -22,7 +22,9 @@ public enum DeletionAccess {
         return (item.st_mode & S_IFMT) == S_IFDIR && isWriteDenied(path)
     }
 
-    static func classify(_ error: Error, path: String, mode: DeletionMode) -> (kind: DeletionSkipKind, reason: String) {
+    static func classify(
+        _ error: Error, path: String, mode: DeletionMode, allowingDockerData: Bool = false
+    ) -> (kind: DeletionSkipKind, reason: String) {
         let chain = errorChain(error as NSError)
         func has(_ domain: String, _ codes: Int...) -> Bool {
             chain.contains { $0.domain == domain && codes.contains($0.code) }
@@ -42,7 +44,7 @@ public enum DeletionAccess {
         // A permanent delete can also stop on an item owned by someone else deeper in the folder (EACCES).
         let deniedInside = mode == .permanent && has(NSPOSIXErrorDomain, Int(EACCES))
         if requiresAdministrator(path) || deniedInside {
-            return administratorRequirement(for: path)
+            return administratorRequirement(for: path, allowingDockerData: allowingDockerData)
         }
         if isLocked(path) {
             return (.blockedBySystem, "Locked — clear “Locked” in Finder › Get Info first")
@@ -53,8 +55,8 @@ public enum DeletionAccess {
     static let privacyBlockReason = "Blocked by macOS privacy protection — allow Chonk under App Management or Full Disk Access"
 
     /// Only offers the administrator route where the administrator route is allowed to act.
-    static func administratorRequirement(for path: String) -> (kind: DeletionSkipKind, reason: String) {
-        switch PathSafetyValidator.validateForAdministratorDeletion(path) {
+    static func administratorRequirement(for path: String, allowingDockerData: Bool = false) -> (kind: DeletionSkipKind, reason: String) {
+        switch PathSafetyValidator.validateForAdministratorDeletion(path, allowingDockerData: allowingDockerData) {
         case .allowed:
             return (.needsAdministrator, "Owned by the system or another user — needs an administrator")
         case .refused(let reason):

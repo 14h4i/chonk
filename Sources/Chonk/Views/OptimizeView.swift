@@ -13,8 +13,11 @@ struct OptimizeView: View {
             ScreenHeader(section: .maintenance) {
                 SecondaryButton(title: "Run Doctor", icon: "stethoscope") { state.openDoctor() }
                 PrimaryButton(
-                    title: state.isRunningOptimize ? "Running…" : (state.dryRunMode ? "Preview \(tasks)" : "Run \(tasks)"),
-                    disabled: selectedCount == 0 || state.isRunningOptimize
+                    title: state.isRunningOptimize
+                        ? AppState.workTitle("Running", state.runningCleanup?.step)
+                        : (state.dryRunMode ? "Preview \(tasks)" : "Run \(tasks)"),
+                    disabled: selectedCount == 0 || state.isDeleting,
+                    isBusy: state.isRunningOptimize
                 ) {
                     state.runSelectedOptimizations()
                 }

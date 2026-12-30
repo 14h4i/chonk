@@ -46,9 +46,11 @@ public enum PathSafetyValidator {
         "cookies.binarycookies"
     ]
 
+    /// `allowingDockerData` is only for uninstalling Docker itself.
     public static func validateForDeletion(
         _ rawPath: String,
-        homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path
+        homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path,
+        allowingDockerData: Bool = false
     ) -> PathSafetyDecision {
         let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -128,6 +130,10 @@ public enum PathSafetyValidator {
             return .refused(reason: "Protected credential or bookmark store (\(lowerLast))")
         }
 
+        if !allowingDockerData, holdsDockerData(standardized, homeDirectory: normalizedHome) {
+            return .refused(reason: dockerDataReason)
+        }
+
         // Verify parent directory resolved realpath does not point into SIP / system roots
         let parentPath = (standardized as NSString).deletingLastPathComponent
         let resolvedParent = URL(fileURLWithPath: parentPath).resolvingSymlinksInPath().path
@@ -144,9 +150,12 @@ public enum PathSafetyValidator {
     /// route is limited to the places Chonk actually cleans.
     public static func validateForAdministratorDeletion(
         _ rawPath: String,
-        homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path
+        homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path,
+        allowingDockerData: Bool = false
     ) -> PathSafetyDecision {
-        if case .refused(let reason) = validateForDeletion(rawPath, homeDirectory: homeDirectory) {
+        if case .refused(let reason) = validateForDeletion(
+            rawPath, homeDirectory: homeDirectory, allowingDockerData: allowingDockerData
+        ) {
             return .refused(reason: reason)
         }
         guard rawPath.rangeOfCharacter(from: .controlCharacters) == nil else {
@@ -166,6 +175,22 @@ public enum PathSafetyValidator {
             return .allowed
         }
         return .refused(reason: "Owned by the system or another user — Chonk does not remove this location")
+    }
+
+    public static let dockerDataReason = "Holds all Docker images, containers and volumes. Clean it from the Docker screen"
+
+    /// True for Docker Desktop's data, a folder that holds it, and a disk image moved to another place.
+    /// `FileDeletionExecutor` also looks for a moved one inside a folder, which takes too long for a screen.
+    public static func holdsDockerData(
+        _ path: String,
+        homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path
+    ) -> Bool {
+        // The same comparison as for protected paths, which follows links and ignores capitals.
+        let folder = DockerDesktop.dataFolder(home: homeDirectory)
+        if WhitelistStore.protectionReason(for: path, rules: [folder], homeDirectory: homeDirectory) != nil { return true }
+        let name = (path as NSString).lastPathComponent.lowercased()
+        // One the user already threw away can still be emptied from the Trash.
+        return DockerDesktop.diskImageNames.contains(name) && !path.hasPrefix("\(homeDirectory)/.Trash/")
     }
 
     /// Claude Code keeps each project's memory next to its session transcripts.

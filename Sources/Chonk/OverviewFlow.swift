@@ -189,9 +189,12 @@ extension AppState {
 
     /// Empties everything in the Trash, including what was there before Chonk ran.
     func emptyTrash() {
+        guard !isMeasuringTrash, !isDeleting else { return }
+        isMeasuringTrash = true
         let trash = Self.trashPath
         Task {
             let bytes = await Task.detached(priority: .userInitiated) { DiskMeasurement.measurePath(trash).sizeBytes }.value
+            isMeasuringTrash = false
             let size = bytes > 0 ? " (\(ChonkFormat.bytes(bytes)))" : ""
             requestDeletion(
                 operation: "empty-trash",

@@ -285,7 +285,7 @@ public struct CleanScanner: Sendable {
         return items
     }
 
-    private func scanOrphanedLeftovers(
+    func scanOrphanedLeftovers(
         home: String,
         installedBundleIDs: Set<String>,
         whitelist: [String]
@@ -318,6 +318,7 @@ public struct CleanScanner: Sendable {
                 }
 
                 let protection = WhitelistStore.protectionReason(for: fullPath, rules: whitelist)
+                    ?? (PathSafetyValidator.holdsDockerData(fullPath, homeDirectory: home) ? "Holds Docker data" : nil)
                 orphans.append(
                     CleanupCandidate(
                         category: .orphanedLeftovers,

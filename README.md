@@ -34,6 +34,7 @@ If you'd rather not open an app that isn't notarized, [build it yourself](#build
 - **AI tools**: caches, old versions, old sessions and models from Claude Code, Codex, Cursor, OpenCode, Gemini CLI, Ollama, LM Studio and Hugging Face.
 - **Projects**: build folders such as `node_modules`, `target`, `.build`, `dist` and `venv`. Your source code stays.
 - **Installers**: disk images, packages and installer archives you may no longer need.
+- **Docker**: build cache, unused images and stopped containers in Docker Desktop. Volumes are only listed, because they can hold databases.
 
 **Apps**
 
@@ -55,11 +56,12 @@ A cat's face in the menu bar opens a small panel with the main numbers.
 
 ## How it keeps your files safe
 
-- Everything goes to **Trash** unless you choose otherwise. Space comes back when you empty Trash.
+- Everything goes to **Trash** unless you choose otherwise. Space comes back when you empty Trash. Docker is the exception: it has no Trash, so Chonk always asks first.
 - **Dry run** in Settings shows what a cleanup would do without changing any files.
 - Paths you add under **Settings → Protected** are never removed, and neither is a folder that holds one. If Chonk can't read that list, it stops and removes nothing.
 - Every file is checked again right before it is removed. If it changed or was replaced since the scan, Chonk skips it.
 - AI sessions active in the last 24 hours are never touched. Projects changed in the last 7 days, and personal data of apps you remove, start unselected.
+- Cleaning Docker never deletes volumes. They only go if you uninstall Docker and also select its app data. Chonk only works with Docker Desktop on this Mac, never with a remote server.
 - Items that need an administrator are always asked about separately.
 - Every cleanup is recorded in **History** and in `~/Library/Logs/chonk/operations.log`.
 
@@ -83,7 +85,7 @@ Quit Chonk, then move `Chonk.app` to Trash. To remove its data too, delete:
 
 ## Common questions
 
-**Why didn't my free space change?** Items in Trash still take up space. Empty Trash to get it back.
+**Why didn't my free space change?** Items in Trash still take up space. Empty Trash to get it back. After cleaning Docker, macOS can take a few minutes to show the space.
 
 **Why is an item still there after a cleanup?** Chonk shows a report with the reason, such as a locked file, a missing permission or an item that needs an administrator.
 

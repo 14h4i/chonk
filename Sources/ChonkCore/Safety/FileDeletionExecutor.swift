@@ -31,19 +31,23 @@ public struct DeletionRequestItem: Hashable, Sendable, Codable {
     /// Overrides the batch mode for this item, e.g. the Trash itself can only be emptied permanently.
     public let modeOverride: DeletionMode?
     public let activityGuard: ActivityGuard?
+    /// Set only when the user uninstalls Docker. Its data holds every image, container and volume.
+    public let allowsDockerData: Bool
 
     public init(
         path: String,
         expectedSizeBytes: UInt64,
         capturedIdentity: FileIdentitySnapshot? = nil,
         modeOverride: DeletionMode? = nil,
-        activityGuard: ActivityGuard? = nil
+        activityGuard: ActivityGuard? = nil,
+        allowsDockerData: Bool = false
     ) {
         self.path = path
         self.expectedSizeBytes = expectedSizeBytes
         self.capturedIdentity = capturedIdentity ?? FileIdentitySnapshot.capture(atPath: path)
         self.modeOverride = modeOverride
         self.activityGuard = activityGuard
+        self.allowsDockerData = allowsDockerData
     }
 
     /// Same item and same captured identity, deleted permanently instead of moved to the Trash.
@@ -53,7 +57,8 @@ public struct DeletionRequestItem: Hashable, Sendable, Codable {
             expectedSizeBytes: expectedSizeBytes,
             capturedIdentity: capturedIdentity,
             modeOverride: .permanent,
-            activityGuard: activityGuard
+            activityGuard: activityGuard,
+            allowsDockerData: allowsDockerData
         )
     }
 }
@@ -70,12 +75,14 @@ public struct FileDeletionExecutor: Sendable {
     public let whitelistStore: WhitelistStore
     public let logger: OperationLogger
     private let trashDirectory: String
+    private let home: String
     private let runAsAdministrator: AdministratorRunner
 
     public init(
         whitelistStore: WhitelistStore = WhitelistStore(),
         logger: OperationLogger = OperationLogger(),
         trashDirectory: String = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash").path,
+        home: String = DockerDesktop.userHome,
         runAsAdministrator: @escaping AdministratorRunner = {
             // Leaves time to type the password.
             ShellRunner.runWithAdminPrompt(shellCommand: $0, timeoutSeconds: 300)
@@ -84,6 +91,7 @@ public struct FileDeletionExecutor: Sendable {
         self.whitelistStore = whitelistStore
         self.logger = logger
         self.trashDirectory = (trashDirectory as NSString).standardizingPath
+        self.home = home
         self.runAsAdministrator = runAsAdministrator
     }
 
@@ -124,21 +132,36 @@ public struct FileDeletionExecutor: Sendable {
         items: [DeletionRequestItem],
         mode: DeletionMode,
         dryRun: Bool,
-        privilege: DeletionPrivilege = .currentUser
+        privilege: DeletionPrivilege = .currentUser,
+        onProgress: ProgressHandler? = nil
     ) throws -> DeletionBatchResult {
         // Fail-closed if whitelist is unreadable
         let whitelistRules = try whitelistStore.loadEntries()
+        let holdsMovedDockerData = DockerDesktop.movedDataCheck(home: home)
         var outcome = Outcome()
         var administratorBatch: [ValidatedItem] = []
 
-        for item in items {
+        for (index, item) in items.enumerated() {
+            // Items removed as an administrator go in one step at the end.
+            if privilege == .currentUser { onProgress?(index + 1, items.count) }
+            // Comes first, because it can take seconds and `validate` must run right before the removal.
+            // What the user already threw away can still be emptied from the Trash.
+            let path = (item.path as NSString).standardizingPath
+            let isInTrash = path == trashDirectory || path.hasPrefix(trashDirectory + "/")
+            if !item.allowsDockerData, !isInTrash, holdsMovedDockerData(path) {
+                outcome.fail(item, path: path, (.refused, PathSafetyValidator.dockerDataReason))
+                continue
+            }
             guard let target = validate(item, batchMode: mode, whitelistRules: whitelistRules, outcome: &outcome) else {
                 continue
             }
             if dryRun {
                 outcome.succeed(target)
             } else if target.path == trashDirectory {
-                emptyTrash(target, whitelistRules: whitelistRules, outcome: &outcome)
+                emptyTrash(
+                    target, whitelistRules: whitelistRules, outcome: &outcome,
+                    onProgress: items.count == 1 ? onProgress : nil
+                )
             } else if privilege == .administrator {
                 administratorBatch.append(target)
             } else {
@@ -189,7 +212,9 @@ public struct FileDeletionExecutor: Sendable {
             outcome.fail(item, path: path, (.whitelisted, reason))
             return nil
         }
-        if case .refused(let reason) = PathSafetyValidator.validateForDeletion(path) {
+        if case .refused(let reason) = PathSafetyValidator.validateForDeletion(
+            path, allowingDockerData: item.allowsDockerData
+        ) {
             outcome.fail(item, path: path, (.refused, reason))
             return nil
         }
@@ -223,12 +248,19 @@ public struct FileDeletionExecutor: Sendable {
             }
             outcome.succeed(target)
         } catch {
-            outcome.fail(target.item, path: target.path, DeletionAccess.classify(error, path: target.path, mode: target.mode))
+            outcome.fail(target.item, path: target.path, DeletionAccess.classify(
+                error, path: target.path, mode: target.mode, allowingDockerData: target.item.allowsDockerData
+            ))
         }
     }
 
     /// Removes what is inside the Trash and keeps the Trash folder itself.
-    private func emptyTrash(_ trash: ValidatedItem, whitelistRules: [String], outcome: inout Outcome) {
+    private func emptyTrash(
+        _ trash: ValidatedItem,
+        whitelistRules: [String],
+        outcome: inout Outcome,
+        onProgress: ProgressHandler?
+    ) {
         let names: [String]
         do {
             names = try FileManager.default.contentsOfDirectory(atPath: trashDirectory)
@@ -238,7 +270,8 @@ public struct FileDeletionExecutor: Sendable {
         }
 
         var contents = Outcome()
-        for name in names where name != ".DS_Store" {
+        for (index, name) in names.enumerated() where name != ".DS_Store" {
+            onProgress?(index + 1, names.count)
             let path = "\(trashDirectory)/\(name)"
             let item = DeletionRequestItem(
                 path: path,
@@ -262,7 +295,9 @@ public struct FileDeletionExecutor: Sendable {
         let trashIdentity = FileIdentitySnapshot.capture(atPath: trashDirectory)
         var approved: [ValidatedItem] = []
         for target in batch {
-            if case .refused(let reason) = PathSafetyValidator.validateForAdministratorDeletion(target.path) {
+            if case .refused(let reason) = PathSafetyValidator.validateForAdministratorDeletion(
+                target.path, allowingDockerData: target.item.allowsDockerData
+            ) {
                 outcome.fail(target.item, path: target.path, (.blockedBySystem, reason))
             } else if target.mode == .moveToTrash && trashIdentity?.device != target.identity.device {
                 outcome.fail(target.item, path: target.path, (.failed, "On another volume, so it cannot move to your Trash"))

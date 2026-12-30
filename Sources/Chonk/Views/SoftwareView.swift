@@ -21,15 +21,20 @@ struct SoftwareView: View {
                 if activeTab == .updates {
                     PrimaryButton(
                         title: state.isCheckingUpdates ? "Checking…" : "Check for updates",
-                        disabled: state.isCheckingUpdates
+                        disabled: state.isDeleting,
+                        isBusy: state.isCheckingUpdates
                     ) {
                         state.checkSoftwareUpdates()
                     }
                 } else {
-                    SecondaryButton(title: state.isScanningApps ? "Scanning…" : "Scan again", icon: "arrow.clockwise") {
+                    SecondaryButton(
+                        title: state.isScanningApps ? "Scanning…" : "Scan again",
+                        icon: "arrow.clockwise",
+                        isBusy: state.isScanningApps
+                    ) {
                         state.runSoftwareScan()
                     }
-                    .disabled(state.isScanningApps)
+                    .disabled(state.changingStartupItemID != nil)
                 }
             }
             ChonkSegments(title: "Show", options: Tab.allCases, selection: $activeTab, label: { $0.rawValue })
@@ -119,7 +124,7 @@ struct SoftwareView: View {
             if let selectedID = selectedAppID,
                let app = state.installedApps.first(where: { $0.id == selectedID }) {
                 VStack(alignment: .leading, spacing: 12) {
-                    ChonkCard {
+                    ChonkCard(fillsHeight: false) {
                         HStack(spacing: 14) {
                             Image(nsImage: NSWorkspace.shared.icon(forFile: app.bundlePath))
                                 .resizable()
@@ -150,10 +155,9 @@ struct SoftwareView: View {
                             }
 
                             PrimaryButton(
-                                title: state.dryRunMode
-                                    ? "Preview \(ChonkFormat.bytes(app.totalSelectedBytes))"
-                                    : "Move \(ChonkFormat.bytes(app.totalSelectedBytes)) to Trash",
-                                disabled: app.isSystemOrAppleApp || app.totalSelectedBytes == 0 || state.isDeleting
+                                title: uninstallTitle(app),
+                                disabled: app.isSystemOrAppleApp || app.totalSelectedBytes == 0 || state.isDeleting,
+                                isBusy: state.isUninstalling(app)
                             ) {
                                 state.uninstallApp(app, permanent: false)
                             }
@@ -172,6 +176,9 @@ struct SoftwareView: View {
                                 ) {
                                     if assoc.requiresAdministrator { AdministratorBadge() }
                                     if assoc.kind.isPersonalData { RiskTierBadge(tier: .optInPersonalOrHeavy) }
+                                    if PathSafetyValidator.holdsDockerData(assoc.path) {
+                                        Tag(text: "Holds all Docker volumes", color: ChonkTheme.warning)
+                                    }
                                     if assoc.sharedWithOtherApps { Tag(text: "Shared with other apps", color: ChonkTheme.warning) }
                                 } actions: {
                                     RevealButton(state: state, path: assoc.path)
@@ -190,6 +197,12 @@ struct SoftwareView: View {
                 )
             }
         }
+    }
+
+    private func uninstallTitle(_ app: InstalledAppInfo) -> String {
+        if state.isUninstalling(app) { return state.cleanupTitle }
+        let size = ChonkFormat.bytes(app.totalSelectedBytes)
+        return state.dryRunMode ? "Preview \(size)" : "Move \(size) to Trash"
     }
 
     private var updatesBody: some View {
@@ -217,17 +230,11 @@ struct SoftwareView: View {
                                         .foregroundStyle(ChonkTheme.textSecondary)
                                 }
                                 Spacer()
-                                SecondaryButton(title: "Update") {
-                                    Task {
-                                        let res = await Task.detached {
-                                            SoftwareService().runSoftwareUpdate(item)
-                                        }.value
-                                        state.postBanner(res.message)
-                                        if res.success {
-                                            state.outdatedSoftware.removeAll { $0.id == item.id }
-                                        }
-                                    }
+                                let isUpdating = state.isUpdating(item)
+                                SecondaryButton(title: isUpdating ? "Updating…" : "Update", isBusy: isUpdating) {
+                                    state.updateSoftware(item)
                                 }
+                                .disabled(state.isDeleting)
                             }
                             .padding(14)
                             .cardSurface(radius: 12)
@@ -263,11 +270,13 @@ struct SoftwareView: View {
                         }
                         Spacer()
                         if item.scope == .userAgent {
-                            SecondaryButton(title: item.isLoaded ? "Disable" : "Enable") {
-                                let outcome = SoftwareService().setUserAgentLoaded(item, shouldLoad: !item.isLoaded)
-                                state.postBanner(outcome.message)
-                                state.runSoftwareScan()
+                            SecondaryButton(
+                                title: item.isLoaded ? "Disable" : "Enable",
+                                isBusy: state.changingStartupItemID == item.id
+                            ) {
+                                state.toggleStartupItem(item)
                             }
+                            .disabled(state.changingStartupItemID != nil || state.isScanningApps)
                         }
                         RevealButton(state: state, path: item.plistPath)
                     }

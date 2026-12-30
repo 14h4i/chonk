@@ -12,6 +12,11 @@ struct OverviewView: View {
         VStack(alignment: .leading, spacing: 0) {
             header(phase, overview: overview)
                 .screenPadding()
+            if let bytes = state.dockerDiskBytes {
+                dockerNote(bytes)
+                    .padding(.horizontal, 26)
+                    .padding(.top, 14)
+            }
 
             if phase == .empty {
                 nothingToClean
@@ -19,6 +24,7 @@ struct OverviewView: View {
                 boxes(overview)
             }
         }
+        .onAppear { state.refreshDockerPresence() }
     }
 
     // MARK: Header
@@ -85,20 +91,25 @@ struct OverviewView: View {
         case .readyToClean:
             let size = ChonkFormat.bytes(overview.totalBytes)
             if let left = state.cleanupOutcome, left.bytesInTrash > 0 {
-                SecondaryButton(title: "Empty Trash") { state.emptyTrash() }
+                SecondaryButton(title: "Empty Trash", isBusy: state.isMeasuringTrash) { state.emptyTrash() }
                     .disabled(state.isDeleting)
             } else {
                 scanAgain
             }
             PrimaryButton(
-                title: state.isDeleting ? "Working…" : (state.dryRunMode ? "Preview \(size)" : "Clean \(size)"),
-                disabled: state.isDeleting
+                title: state.isDeleting ? state.cleanupTitle : (state.dryRunMode ? "Preview \(size)" : "Clean \(size)"),
+                isBusy: state.isDeleting
             ) {
                 state.cleanOverview()
             }
         case .cleaned(let outcome) where outcome.bytesInTrash > 0:
             scanAgain
-            PrimaryButton(title: state.isDeleting ? "Working…" : "Empty Trash", disabled: state.isDeleting) { state.emptyTrash() }
+            PrimaryButton(
+                title: state.isDeleting ? state.cleanupTitle : "Empty Trash",
+                isBusy: state.isDeleting || state.isMeasuringTrash
+            ) {
+                state.emptyTrash()
+            }
         case .cleaned, .incomplete, .needsReview, .empty:
             PrimaryButton(title: "Scan again") { state.runOverviewScan() }
         }
@@ -107,6 +118,28 @@ struct OverviewView: View {
     private var scanAgain: some View {
         SecondaryButton(title: "Scan again", icon: "arrow.clockwise") { state.runOverviewScan() }
             .disabled(state.isDeleting)
+    }
+
+    /// Docker has its own screen, because it deletes without Trash. Nothing on this one touches it.
+    private func dockerNote(_ bytes: UInt64) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: AppSection.docker.symbolName)
+                .font(.system(size: 13))
+                .foregroundStyle(ChonkTheme.textSecondary)
+                .accessibilityHidden(true)
+            Text("Docker uses \(ChonkFormat.bytes(bytes))")
+                .font(.system(size: 12.5).monospacedDigit())
+                .foregroundStyle(ChonkTheme.textPrimary)
+            Spacer(minLength: 8)
+            Button("Open") { state.selectedSection = .docker }
+                .buttonStyle(.plain)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(ChonkTheme.accent)
+                .accessibilityLabel("Open Docker screen")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .cardSurface()
     }
 
     // MARK: Boxes

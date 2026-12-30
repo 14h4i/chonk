@@ -84,6 +84,11 @@ struct MenuBarHUDPopoverView: View {
                 .padding(10)
                 .cardSurface()
             }
+            if state.quitsAfterWiFiChange {
+                Text("Quits when the Wi-Fi change is done")
+                    .font(.system(size: 11))
+                    .foregroundStyle(ChonkTheme.textSecondary)
+            }
             HStack(spacing: 8) {
                 HStack(spacing: 5) {
                     Circle()
@@ -135,7 +140,6 @@ struct MenuBarHUDPopoverView: View {
                 Spacer()
 
                 Button {
-                    state.utilities.restoreSystemStateOnTermination()
                     NSApp.terminate(nil)
                 } label: {
                     Image(systemName: "power")

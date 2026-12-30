@@ -110,11 +110,17 @@ public struct OptimizeService: Sendable {
         return findings
     }
 
-    public func executeTasks(_ tasks: [OptimizeTaskItem], dryRun: Bool) -> [OptimizeTaskItem] {
+    public func executeTasks(
+        _ tasks: [OptimizeTaskItem],
+        dryRun: Bool,
+        onProgress: ProgressHandler? = nil
+    ) -> [OptimizeTaskItem] {
         var updated = tasks
         var appliedIDs: [String] = []
 
-        for idx in updated.indices where updated[idx].isSelected {
+        let selected = updated.indices.filter { updated[$0].isSelected }
+        for (step, idx) in selected.enumerated() {
+            onProgress?(step + 1, selected.count)
             let task = updated[idx]
             if dryRun {
                 updated[idx].status = .completed

@@ -126,10 +126,10 @@ struct UtilitiesView: View {
                 Spacer()
                 SecondaryButton(
                     title: state.utilities.wifiLowLatencyEnabled ? "Turn off" : "Turn on",
-                    isActive: state.utilities.wifiLowLatencyEnabled
+                    isActive: state.utilities.wifiLowLatencyEnabled,
+                    isBusy: state.isChangingWiFi
                 ) {
-                    let res = state.utilities.setWiFiLowLatency(!state.utilities.wifiLowLatencyEnabled)
-                    state.postBanner(res.message)
+                    state.toggleWiFiLowLatency()
                 }
             }
         }

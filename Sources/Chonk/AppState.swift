@@ -26,12 +26,17 @@ public final class AppState {
     public var showMenuBarNumbers = UserDefaults.standard.bool(forKey: "showMenuBarNumbers") {
         didSet { UserDefaults.standard.set(showMenuBarNumbers, forKey: "showMenuBarNumbers") }
     }
+    var appearance = AppAppearance.saved {
+        didSet { appearance.saveAndApply() }
+    }
     public var statusBannerMessage: String?
     public var showDoctorSheet: Bool = false
     public var doctorChecks: [DoctorCheckItem] = []
     public var pendingConfirmation: DeletionConfirmation?
     public var deletionReport: DeletionReport?
-    public internal(set) var isDeleting = false
+    var runningCleanup: RunningCleanup?
+    /// Adding up the size of the Trash, before asking whether to empty it.
+    var isMeasuringTrash = false
 
     // Live Status & 60s Rolling History
     public var latestSnapshot: SystemStatusSnapshot?
@@ -57,6 +62,17 @@ public final class AppState {
     public var groupsLeftOut: Set<CleanupGroup> = []
     public internal(set) var cleanupOutcome: CleanupOutcome?
 
+    // Docker State
+    public internal(set) var hasDockerApp = false
+    public internal(set) var dockerDiskBytes: UInt64?
+    public internal(set) var dockerScan: DockerScanState = .notScanned
+    public var dockerImages: [DockerImage] = []
+    public var dockerContainers: [DockerContainer] = []
+    public internal(set) var dockerVolumes: [DockerVolume] = []
+    public internal(set) var dockerCacheBytes: UInt64 = 0
+    public var cleansDockerCache = true
+    public internal(set) var dockerResult: DockerCleanResult?
+
     // Software State
     public var installedApps: [InstalledAppInfo] = []
     public var isScanningApps: Bool = false
@@ -64,10 +80,11 @@ public final class AppState {
     public var outdatedSoftware: [OutdatedSoftwareItem] = []
     public var isCheckingUpdates: Bool = false
     public var startupItems: [StartupItemInfo] = []
+    var changingStartupItemID: StartupItemInfo.ID?
 
     // Optimize State
     public var optimizeTasks: [OptimizeTaskItem] = []
-    public var isRunningOptimize: Bool = false
+    public var isRunningOptimize: Bool { runningCleanup?.operation == Self.optimizeOperation }
 
     // Analyze State
     public var analyzeTargets: [QuickAnalyzeTarget] = []
@@ -80,20 +97,27 @@ public final class AppState {
     public var slimCandidates: [UniversalSlimCandidate] = []
     public var isScanningSlim: Bool = false
 
+    // Wi-Fi low latency
+    var isChangingWiFi = false
+    /// The user quit while the change was still running.
+    var quitsAfterWiFiChange = false
+
     // Whitelist & History
     public var whitelistRules: [String] = []
     public var historyEntries: [OperationLogEntry] = []
 
     // Services
     public let monitor = SystemStatusMonitor()
-    public let whitelistStore = WhitelistStore()
-    public let logger = OperationLogger()
+    public let whitelistStore: WhitelistStore
+    public let logger: OperationLogger
     public let utilities = SystemUtilitiesService()
     public let overlayController = CleanScreenOverlayController()
 
     private var telemetryTask: Task<Void, Never>?
 
-    public init() {
+    public init(whitelistStore: WhitelistStore = WhitelistStore(), logger: OperationLogger = OperationLogger()) {
+        self.whitelistStore = whitelistStore
+        self.logger = logger
         let analyzeService = AnalyzeService()
         self.analyzeTargets = analyzeService.quickTargets()
         self.optimizeTasks = OptimizeService(logger: logger).defaultTasks()
@@ -177,7 +201,7 @@ public final class AppState {
     // MARK: - Software Actions
 
     public func runSoftwareScan() {
-        guard !isScanningApps else { return }
+        guard !isScanningApps, changingStartupItemID == nil else { return }
         isScanningApps = true
         let includeData = includePersonalDataOnUninstall
         Task {
@@ -207,15 +231,27 @@ public final class AppState {
         }
     }
 
-    public func uninstallApp(_ app: InstalledAppInfo, permanent: Bool = false) {
-        let requests = app.associatedItems.filter(\.isSelected).map {
-            DeletionRequestItem(path: $0.path, expectedSizeBytes: $0.sizeBytes)
+    private static func uninstallOperation(_ app: InstalledAppInfo) -> String { "uninstall:\(app.name)" }
+
+    func isUninstalling(_ app: InstalledAppInfo) -> Bool {
+        runningCleanup?.operation == Self.uninstallOperation(app)
+    }
+
+    /// Only uninstalling Docker itself may remove Docker's data.
+    static func uninstallRequests(for app: InstalledAppInfo) -> [DeletionRequestItem] {
+        let isDocker = app.bundleIdentifier == DockerDesktop.bundleIdentifier
+        return app.associatedItems.filter(\.isSelected).map {
+            DeletionRequestItem(path: $0.path, expectedSizeBytes: $0.sizeBytes, allowsDockerData: isDocker)
         }
+    }
+
+    public func uninstallApp(_ app: InstalledAppInfo, permanent: Bool = false) {
         requestDeletion(
-            operation: "uninstall:\(app.name)",
-            items: requests,
+            operation: Self.uninstallOperation(app),
+            items: Self.uninstallRequests(for: app),
             mode: permanent ? .permanent : .moveToTrash
         ) { result in
+            self.refreshDockerPresence()
             guard let index = self.installedApps.firstIndex(where: { $0.id == app.id }) else { return }
             if result.gone.covers(app.bundlePath) {
                 self.installedApps.remove(at: index)
@@ -227,18 +263,20 @@ public final class AppState {
 
     // MARK: - Optimize Actions
 
+    private static let optimizeOperation = "maintenance"
+
     public func runSelectedOptimizations() {
-        guard !isRunningOptimize else { return }
-        isRunningOptimize = true
+        guard beginCleanup(Self.optimizeOperation, paths: []) else { return }
         let tasksSnapshot = optimizeTasks
         let isDry = dryRunMode
         let log = logger
+        let onProgress = cleanupProgress
         Task {
+            defer { endCleanup() }
             let updated = await Task.detached(priority: .userInitiated) {
-                OptimizeService(logger: log).executeTasks(tasksSnapshot, dryRun: isDry)
+                OptimizeService(logger: log).executeTasks(tasksSnapshot, dryRun: isDry, onProgress: onProgress)
             }.value
             self.optimizeTasks = updated
-            self.isRunningOptimize = false
             let appliedCount = updated.filter { $0.status == .completed }.count
             self.postBanner(isDry ? "Dry run: \(appliedCount) tasks would run." : "Maintenance finished: \(appliedCount) tasks done.")
         }
@@ -273,9 +311,11 @@ public final class AppState {
         }
     }
 
+    static let analyzeTrashOperation = "analyze-trash"
+
     public func trashAnalyzeEntry(_ entry: DiskEntryNode) {
         let request = DeletionRequestItem(path: entry.path, expectedSizeBytes: entry.sizeBytes)
-        requestDeletion(operation: "analyze-trash", items: [request], mode: .moveToTrash) { result in
+        requestDeletion(operation: Self.analyzeTrashOperation, items: [request], mode: .moveToTrash) { result in
             if let parent = self.analyzePathStack.last, result.gone.covers(entry.path) {
                 self.openAnalyzeLocation(parent, pushBreadcrumb: true)
             }
@@ -287,10 +327,10 @@ public final class AppState {
     public func runSlimScan() {
         guard !isScanningSlim else { return }
         isScanningSlim = true
-        let log = logger
+        let store = whitelistStore, log = logger
         Task {
             let found = await Task.detached(priority: .userInitiated) {
-                SlimService(logger: log).scanUniversalCandidates()
+                SlimService(whitelistStore: store, logger: log).scanUniversalCandidates()
             }.value
             self.slimCandidates = found
             self.isScanningSlim = false
@@ -300,16 +340,18 @@ public final class AppState {
 
     public func executeSelectedSlim() {
         let selected = slimCandidates.filter { $0.isSelected && $0.skipReason == nil }
-        guard !selected.isEmpty else { return }
+        guard !selected.isEmpty, beginCleanup("slim", paths: selected.map(\.bundlePath)) else { return }
         let isDry = dryRunMode
-        let log = logger
+        let store = whitelistStore, log = logger
         Task {
+            defer { endCleanup() }
             var reclaimed: UInt64 = 0
             var succeededIDs = Set<String>()
             var lastNote = ""
-            for candidate in selected {
+            for (index, candidate) in selected.enumerated() {
+                runningCleanup?.step = WorkStep(current: index + 1, total: selected.count)
                 let outcome = await Task.detached(priority: .userInitiated) {
-                    SlimService(logger: log).slimCandidate(candidate, dryRun: isDry)
+                    SlimService(whitelistStore: store, logger: log).slimCandidate(candidate, dryRun: isDry)
                 }.value
                 lastNote = outcome.message
                 if outcome.success {

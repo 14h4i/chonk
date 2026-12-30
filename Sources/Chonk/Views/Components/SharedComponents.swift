@@ -25,6 +25,8 @@ struct ChonkCard<Content: View>: View {
     var title: String?
     var symbol: String?
     var trailingText: String?
+    /// Off where a scrolling list below needs the room.
+    var fillsHeight = true
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -55,7 +57,7 @@ struct ChonkCard<Content: View>: View {
             content()
         }
         .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
         .cardSurface(radius: 12)
     }
 }
@@ -144,14 +146,16 @@ struct PrimaryButton: View {
     let title: String
     var icon: String?
     var disabled = false
+    /// Shows a spinner and ignores clicks until the work is done.
+    var isBusy = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            ButtonLabel(title: title, icon: icon)
+            ButtonLabel(title: title, icon: icon, isBusy: isBusy)
         }
-        .buttonStyle(PrimaryButtonStyle())
-        .disabled(disabled)
+        .buttonStyle(PrimaryButtonStyle(isBusy: isBusy))
+        .disabled(disabled || isBusy)
     }
 }
 
@@ -159,24 +163,55 @@ struct SecondaryButton: View {
     let title: String
     var icon: String?
     var isActive = false
+    /// Shows a spinner and ignores clicks until the work is done.
+    var isBusy = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            ButtonLabel(title: title, icon: icon)
+            ButtonLabel(title: title, icon: icon, isBusy: isBusy)
         }
-        .buttonStyle(SecondaryButtonStyle(isActive: isActive))
+        .buttonStyle(SecondaryButtonStyle(isActive: isActive, isBusy: isBusy))
+        .disabled(isBusy)
         .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+}
+
+/// Takes the color of the text next to it. The system one is too faint on the accent color.
+/// Like the system one it only fades and never moves, so it keeps going with Reduce Motion on.
+/// Drawn by hand, because the symbol for it only exists since macOS 15.
+struct Spinner: View {
+    private let rays = 8
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.1)) { context in
+            let lit = Int(context.date.timeIntervalSinceReferenceDate * 10) % rays
+            ZStack {
+                ForEach(0..<rays, id: \.self) { ray in
+                    let age = (lit - ray + rays) % rays
+                    Capsule()
+                        .frame(width: 1.6, height: 4)
+                        .offset(y: -4.5)
+                        .rotationEffect(.degrees(Double(ray) / Double(rays) * 360))
+                        .opacity(1 - Double(age) * 0.1)
+                }
+            }
+        }
+        .frame(width: 13, height: 13)
+        .accessibilityHidden(true)
     }
 }
 
 private struct ButtonLabel: View {
     let title: String
     let icon: String?
+    let isBusy: Bool
 
     var body: some View {
         HStack(spacing: 6) {
-            if let icon {
+            if isBusy {
+                Spinner()
+            } else if let icon {
                 Image(systemName: icon)
                     .font(.system(size: 12, weight: .medium))
                     .accessibilityHidden(true)
@@ -188,6 +223,7 @@ private struct ButtonLabel: View {
 }
 
 private struct PrimaryButtonStyle: ButtonStyle {
+    let isBusy: Bool
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -197,13 +233,15 @@ private struct PrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .background(ChonkTheme.accent, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : (isBusy ? 0.8 : 0.45))
             .contentShape(Rectangle())
     }
 }
 
 private struct SecondaryButtonStyle: ButtonStyle {
     let isActive: Bool
+    let isBusy: Bool
+    @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
 
     func makeBody(configuration: Configuration) -> some View {
@@ -220,6 +258,7 @@ private struct SecondaryButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .strokeBorder(isActive ? ChonkTheme.accent : ChonkTheme.border, lineWidth: 1)
             )
+            .opacity(isEnabled || isBusy ? 1 : 0.5)
             .contentShape(Rectangle())
             .onHover { isHovered = $0 }
     }
@@ -331,9 +370,11 @@ struct CleanupScreen<Filters: View, Content: View>: View {
             ScreenHeader(title: group.section.rawValue, subtitle: hasItems ? selectionSummary(size) : group.section.subtitle, coat: group.coat) {
                 if hasItems {
                     SecondaryButton(title: "Scan again", icon: "arrow.clockwise") { state.runScan(group) }
+                        .disabled(state.isDeleting)
                     PrimaryButton(
-                        title: state.isDeleting ? "Working…" : (state.dryRunMode ? "Preview \(size)" : "Clean \(size)"),
-                        disabled: selectedBytes == 0 || state.isDeleting
+                        title: state.isDeleting ? state.cleanupTitle : (state.dryRunMode ? "Preview \(size)" : "Clean \(size)"),
+                        disabled: selectedBytes == 0,
+                        isBusy: state.isDeleting
                     ) {
                         state.clean(group)
                     }

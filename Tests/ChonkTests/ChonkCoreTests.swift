@@ -115,6 +115,40 @@ struct ChonkCoreTests {
         #expect(try Data(contentsOf: binary) == before)
     }
 
+    @Test("Slimming leaves a protected app alone, and stops when the protected list can't be read")
+    func slimRespectsProtectedApps() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("chonk-slim-test-\(UUID().uuidString)")
+        let app = root.appendingPathComponent("Tool.app"), binary = app.appendingPathComponent("Contents/MacOS/Tool")
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: binary.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: binary)
+        let candidate = UniversalSlimCandidate(
+            appName: "Tool", bundleIdentifier: "com.example.tool", bundlePath: app.path, totalAppBytes: 1,
+            estimatedIntelBytes: 1, signingAuthority: "Local", universalBinaryPaths: [binary.path], isSelected: true, skipReason: nil
+        )
+        let list = WhitelistStore(fileURL: root.appendingPathComponent("whitelist"))
+        let service = SlimService(
+            whitelistStore: list, logger: OperationLogger(logFileURL: root.appendingPathComponent("log")), isAppleSilicon: true
+        )
+        let before = SlimService.identities(of: candidate)
+
+        for rule in [app.path, binary.path] {
+            try list.saveEntries([rule])
+            for dryRun in [true, false] { #expect(!service.slimCandidate(candidate, dryRun: dryRun).success, "\(rule)") }
+        }
+        try list.saveEntries([])
+        #expect(service.slimCandidate(candidate, dryRun: true).success)
+        chmod(list.fileURL.path, 0o000)
+        #expect(!service.slimCandidate(candidate, dryRun: true).success)
+        #expect(SlimService.identities(of: candidate) == before)
+
+        // Homebrew keeps the folder and replaces what is inside.
+        try fm.removeItem(at: binary)
+        try fm.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: binary)
+        #expect(SlimService.identities(of: candidate) != before)
+    }
+
     @Test("FileDeletionExecutor honors dry-run, whitelist, and file identity verification")
     func deletionExecutorSafety() throws {
         let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("chonk-exec-\(UUID().uuidString)")

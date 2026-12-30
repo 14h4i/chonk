@@ -6,6 +6,7 @@ public enum AppSection: String, CaseIterable, Identifiable, Sendable {
     case aiTools = "AI tools"
     case projects = "Projects"
     case installers = "Installers"
+    case docker = "Docker"
     case installedApps = "Installed apps"
     case slimDown = "Slim down"
     case diskMap = "Disk map"
@@ -24,7 +25,7 @@ public enum AppSection: String, CaseIterable, Identifiable, Sendable {
     /// Every screen, in sidebar order.
     public static let sidebarGroups: [SidebarGroup] = [
         SidebarGroup(id: 0, title: nil, sections: [.overview]),
-        SidebarGroup(id: 1, title: "Clean up", sections: CleanupGroup.allCases.map(\.section)),
+        SidebarGroup(id: 1, title: "Clean up", sections: CleanupGroup.allCases.map(\.section) + [.docker]),
         SidebarGroup(id: 2, title: "Apps", sections: [.installedApps, .slimDown]),
         SidebarGroup(id: 3, title: "Mac", sections: [.diskMap, .monitor, .maintenance, .tools]),
         SidebarGroup(id: 4, title: "Chonk", sections: [.history, .settings])
@@ -39,6 +40,7 @@ public enum AppSection: String, CaseIterable, Identifiable, Sendable {
         case .aiTools: return "Caches, old sessions and models from AI tools"
         case .projects: return "Build folders your projects can recreate"
         case .installers: return "Disk images and installers you already used"
+        case .docker: return "Build cache, images and containers in Docker Desktop"
         case .installedApps: return "Uninstall apps, find updates and manage startup items"
         case .slimDown: return "Remove unused Intel code from Universal apps"
         case .diskMap: return "See which folders and files take up space"
@@ -57,6 +59,7 @@ public enum AppSection: String, CaseIterable, Identifiable, Sendable {
         case .aiTools: return "sparkles"
         case .projects: return "hammer"
         case .installers: return "opticaldiscdrive"
+        case .docker: return "square.stack.3d.up"
         case .installedApps: return "square.grid.2x2"
         case .slimDown: return "scissors"
         case .diskMap: return "square.grid.3x3.square"

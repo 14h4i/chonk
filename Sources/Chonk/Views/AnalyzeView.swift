@@ -91,7 +91,12 @@ struct AnalyzeView: View {
     /// Keeps its height while the pointer moves, so the map below never jumps.
     private func inspector(_ node: DiskEntryNode) -> some View {
         HStack(spacing: 10) {
-            if let hovered = hoveredNode {
+            if state.runningCleanup?.operation == AppState.analyzeTrashOperation {
+                Spinner().foregroundStyle(ChonkTheme.textSecondary)
+                Text("Moving to Trash…")
+                    .font(.system(size: 12))
+                    .foregroundStyle(ChonkTheme.textSecondary)
+            } else if let hovered = hoveredNode {
                 Image(systemName: hovered.isDirectory ? "folder.fill" : "doc.fill")
                     .foregroundStyle(ChonkTheme.textSecondary)
                     .font(.system(size: 12))
@@ -282,6 +287,7 @@ struct AnalyzeView: View {
             Button("Move to Trash", role: .destructive) {
                 state.trashAnalyzeEntry(item)
             }
+            .disabled(state.isDeleting)
         }
     }
 
@@ -306,7 +312,9 @@ struct AnalyzeView: View {
     }
 
     private func largeFileRow(_ file: LargeFileItem) -> some View {
-        HStack(spacing: 11) {
+        let holdsDockerData = PathSafetyValidator.holdsDockerData(file.path)
+
+        return HStack(spacing: 11) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 7) {
                     Text(file.name)
@@ -314,6 +322,7 @@ struct AnalyzeView: View {
                         .foregroundStyle(ChonkTheme.textPrimary)
                         .lineLimit(1)
                     if file.unusedOverOneYear { Tag(text: "Unused for a year", color: ChonkTheme.warning) }
+                    if holdsDockerData { Tag(text: "Holds Docker data") }
                 }
                 Text("\(file.path.tildePath) · \(ChonkFormat.relativeAge(from: file.lastModified))")
                     .font(.system(size: 12))
@@ -327,18 +336,24 @@ struct AnalyzeView: View {
                 .font(.system(size: 12.5, weight: .medium).monospacedDigit())
                 .foregroundStyle(ChonkTheme.textPrimary)
             RevealButton(state: state, path: file.path)
-            SecondaryButton(title: "Move to Trash") {
-                state.trashAnalyzeEntry(
-                    DiskEntryNode(
-                        name: file.name,
-                        path: file.path,
-                        isDirectory: false,
-                        sizeBytes: file.allocatedBytes,
-                        itemCount: 1,
-                        lastModified: file.lastModified,
-                        scanStatus: .complete
+            if holdsDockerData {
+                SecondaryButton(title: "Open Docker screen") { state.selectedSection = .docker }
+            } else if PathSafetyValidator.validateForDeletion(file.path) == .allowed {
+                let isMoving = state.runningCleanup?.paths.contains(file.path) == true
+                SecondaryButton(title: isMoving ? "Moving…" : "Move to Trash", isBusy: isMoving) {
+                    state.trashAnalyzeEntry(
+                        DiskEntryNode(
+                            name: file.name,
+                            path: file.path,
+                            isDirectory: false,
+                            sizeBytes: file.allocatedBytes,
+                            itemCount: 1,
+                            lastModified: file.lastModified,
+                            scanStatus: .complete
+                        )
                     )
-                )
+                }
+                .disabled(state.isDeleting)
             }
         }
         .padding(.horizontal, 14)

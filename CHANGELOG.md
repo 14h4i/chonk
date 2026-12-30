@@ -2,6 +2,29 @@
 
 Changes that people using Chonk will notice. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+## [0.10.0] - 2026-12-30
+
+### Added
+
+- A Docker screen for Docker Desktop. It clears the build cache, unused images and stopped containers, always asks first, and only lists volumes. Overview shows how much space Docker uses.
+- Settings has an Appearance choice: System, Light or Dark.
+- Buttons show a spinner and how far they are, such as “2 of 5”, until their work is done.
+
+### Changed
+
+- Disk map no longer offers to delete Docker's disk image, which holds every image, container and volume. This also covers a disk image you moved, and any folder that holds it. Uninstalling Docker in Installed apps can still remove it.
+- The window opens larger, so names and buttons in Installed apps are no longer cut off. A size you chose yourself is kept.
+- The app details in Installed apps take less room, so more of the app's files are visible.
+
+### Fixed
+
+- Clicking Slim or Update twice started the work twice. Only one cleanup, uninstall, slimming, update or maintenance run works at a time now.
+- Slim down ignored the protected list. It now locks a protected app, and stops when an app was updated while it was being slimmed.
+- Turning Wi-Fi low latency on or off froze the window until the password was entered.
+- A startup item could be switched again before its new state was shown.
+
 ## [0.9.4] - 2026-12-28
 
 ### Fixed

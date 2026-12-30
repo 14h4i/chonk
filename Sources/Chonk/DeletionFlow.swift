@@ -87,20 +87,19 @@ extension AppState {
         privilege: DeletionPrivilege,
         onFinished: @escaping @MainActor (DeletionBatchResult) -> Void
     ) {
-        guard !items.isEmpty else { return }
-        guard !isDeleting else {
-            postBanner("Another cleanup is still running.")
-            return
-        }
-        isDeleting = true
+        guard !items.isEmpty, beginCleanup(operation, paths: items.map(\.path)) else { return }
         let executor = FileDeletionExecutor(whitelistStore: whitelistStore, logger: logger)
         let isDry = dryRunMode
+        let onProgress = cleanupProgress
 
         Task {
-            defer { isDeleting = false }
+            defer { endCleanup() }
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    try executor.execute(operation: operation, items: items, mode: mode, dryRun: isDry, privilege: privilege)
+                    try executor.execute(
+                        operation: operation, items: items, mode: mode,
+                        dryRun: isDry, privilege: privilege, onProgress: onProgress
+                    )
                 }.value
                 if !isDry { onFinished(result) }
                 postBanner("\(isDry ? "Dry run: " : "")\(result.summary)")
