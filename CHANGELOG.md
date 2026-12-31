@@ -4,6 +4,10 @@ Changes that people using Chonk will notice. The format follows [Keep a Changelo
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-31
+
+First stable release. The app works the same as 0.10.0.
+
 ## [0.10.0] - 2026-12-30
 
 ### Added

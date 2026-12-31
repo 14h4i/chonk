@@ -13,14 +13,14 @@ Chonk là app miễn phí, mã nguồn mở, giúp dọn dẹp và theo dõi má
 
 App viết bằng Swift, không dùng WebView hay thư viện bên thứ ba. Giao diện trong app là tiếng Anh.
 
-> **Bản beta.** Mặc định Chonk chỉ chuyển file vào Trash, nhưng bạn vẫn nên xem lại danh sách trước khi dọn và có bản sao lưu.
+> **Trước khi dọn:** Mặc định Chonk chỉ chuyển file vào Trash, nhưng bạn vẫn nên xem lại danh sách và có bản sao lưu.
 
 ## Cài đặt
 
 Chonk cần **macOS 14 trở lên**, chạy trên chip Apple và Intel. Test tự động đã pass trên máy Intel, nhưng chưa có ai dùng app lâu dài trên đó.
 
 1. Tải file `.dmg` mới nhất ở [Releases](../../releases), mở ra và kéo Chonk vào Applications.
-2. Mở Chonk từ Applications. Lần đầu macOS sẽ chặn vì bản beta chưa được Apple notarize.
+2. Mở Chonk từ Applications. Lần đầu macOS sẽ chặn vì Chonk chưa được Apple notarize.
 3. Vào **System Settings → Privacy & Security**, kéo xuống và bấm **Open Anyway**.
 
 Nếu không muốn mở app chưa notarize, bạn có thể [tự build](#build-từ-mã-nguồn).
@@ -67,7 +67,7 @@ Mặt mèo trên menu bar mở một bảng nhỏ với các số liệu chính.
 
 ## Quyền
 
-- **Full Disk Access** (không bắt buộc) cho phép Chonk đọc và dọn các thư mục được macOS bảo vệ, như Trash và dữ liệu của một số app. Bật trong **System Settings → Privacy & Security → Full Disk Access** rồi mở lại Chonk. Sau khi cập nhật bản beta, có thể bạn phải bật lại.
+- **Full Disk Access** (không bắt buộc) cho phép Chonk đọc và dọn các thư mục được macOS bảo vệ, như Trash và dữ liệu của một số app. Bật trong **System Settings → Privacy & Security → Full Disk Access** rồi mở lại Chonk. Sau khi cập nhật, có thể bạn phải bật lại.
 - **App Management**: macOS có thể hỏi quyền này khi bạn gỡ hoặc làm nhẹ app khác.
 - **Mật khẩu quản trị viên**: chỉ cần cho mục thuộc hệ thống hoặc người dùng khác, và một vài tác vụ bảo trì. macOS hiện hộp thoại mật khẩu của chính nó. Chonk không cài tiến trình chạy nền.
 

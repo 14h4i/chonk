@@ -13,14 +13,14 @@ Chonk is a free, open-source app that cleans up and monitors your Mac. Junk sits
 
 It is a native app written in Swift, with no web views and no third-party packages.
 
-> **Beta.** Chonk moves files to Trash by default, but check the list before you clean and keep a backup.
+> **Before you clean:** Chonk moves files to Trash by default, but check the list and keep a backup.
 
 ## Install
 
 Chonk needs **macOS 14 or later**, on Apple silicon or Intel. The automated tests pass on an Intel Mac, but nobody has used the app on one for long yet.
 
 1. Download the latest `.dmg` from [Releases](../../releases), open it and drag Chonk to Applications.
-2. Open Chonk from Applications. macOS blocks it the first time, because the beta isn't notarized by Apple.
+2. Open Chonk from Applications. macOS blocks it the first time, because Chonk isn't notarized by Apple.
 3. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
 If you'd rather not open an app that isn't notarized, [build it yourself](#build-from-source).
@@ -67,7 +67,7 @@ A cat's face in the menu bar opens a small panel with the main numbers.
 
 ## Permissions
 
-- **Full Disk Access** (optional) lets Chonk read and clean folders that macOS protects, such as Trash and the data of some apps. Turn it on in **System Settings → Privacy & Security → Full Disk Access**, then reopen Chonk. You may need to turn it on again after updating a beta.
+- **Full Disk Access** (optional) lets Chonk read and clean folders that macOS protects, such as Trash and the data of some apps. Turn it on in **System Settings → Privacy & Security → Full Disk Access**, then reopen Chonk. You may need to turn it on again after updating.
 - **App Management**: macOS may ask for this when you remove or slim down another app.
 - **Administrator password**: only for items that belong to the system or another user, and for a few maintenance tasks. macOS shows its own password dialog. Chonk doesn't install a background helper.
 
